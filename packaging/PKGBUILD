@@ -5,7 +5,7 @@ pkgver=1.0.0
 pkgrel=1
 # The commit tagged v$pkgver. Not the tag itself: makepkg would go on building an
 # old copy of the source if the tag were moved.
-_commit=d263f387c36b37fb22654c10406acc1a06d513d0
+_commit=1429c1515685dda209a2c21ab1b44b373d0129b9
 pkgdesc="A simple 15-band equalizer for PipeWire, with window, terminal and tray interfaces"
 arch=('x86_64' 'aarch64')
 url="https://github.com/diljitht/pw-equalizer"
@@ -15,7 +15,7 @@ depends=('cairo' 'fftw' 'gcc-libs' 'glib2>=2.74' 'glibc' 'gtk3' 'json-glib' 'lib
 optdepends=('bash-completion: completion of options and presets in bash')
 makedepends=('cmake>=3.20' 'git' 'ninja')
 source=("$pkgname::git+$url.git#commit=$_commit")
-sha256sums=('a4d8f81ee89b3c52d566a9b13a7af43d5b7bb066df653de0fb19c17b55c33a3a')
+sha256sums=('3e6e362a04c9272b78fa77e2aa111ef89ea8f61401df70760ad11dbc81ca6c9d')
 
 build() {
     cmake -S "$pkgname" -B build -G Ninja \

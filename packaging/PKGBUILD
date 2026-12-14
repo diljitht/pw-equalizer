@@ -1,13 +1,14 @@
 # Maintainer: diljitht <77476072+diljitht@users.noreply.github.com>
 
 pkgname=pw-equalizer
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="15-band PipeWire equalizer with JamesDSP's presets and filters"
 arch=('x86_64' 'aarch64')
 url="https://github.com/diljitht/pw-equalizer"
 license=('GPL-3.0-or-later')
-depends=('fftw' 'gcc-libs' 'glibc' 'libpipewire' 'qt6-base' 'wireplumber')
+depends=('fftw' 'gcc-libs' 'glib2' 'glibc' 'gtk3' 'json-glib' 'libappindicator' 'libpipewire'
+         'ncurses' 'wireplumber')
 makedepends=('cmake' 'git' 'ninja' 'pipewire')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')

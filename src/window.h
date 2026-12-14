@@ -1,60 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "dsp.h"
-#include "engine.h"
+#include "client.h"
 
-#include <QMainWindow>
-#include <QTimer>
+#include <gtk/gtk.h>
 
-class CurveView;
-class QCheckBox;
-class QComboBox;
-class QDoubleSpinBox;
-class QLabel;
-class QPushButton;
-class QSlider;
-class QSystemTrayIcon;
-
-class Window : public QMainWindow {
-    Q_OBJECT
+class Window {
 public:
-    explicit Window(const Engine::Options &options);
-    ~Window() override;
+    explicit Window(Client &client);
+    ~Window();
+    Window(const Window &) = delete;
 
-    // Command from the command line of this or a second instance
-    void command(const QStringList &args);
     void present();
+    void refresh();                          // client state -> widgets
+    void showError(const std::string &message);
+    bool visible() const { return gtk_widget_get_visible(widget); }
 
-protected:
-    void closeEvent(QCloseEvent *event) override;
+    GtkWidget *widget = nullptr;             // the toplevel
 
 private:
-    void buildUi();
-    void buildTray();
-    void fillPresets();
-    void selectMatchingPreset();
-    bool loadPreset(const QString &name);
+    void build();
+    void sliderMoved(int band);
+    void drawCurve(cairo_t *cr);
     void savePreset();
     void deletePreset();
-    void showParams();                       // params -> widgets
-    void changed();                          // params -> engine and disk
-    void updateStatus();
-    void quit();
+    bool confirm(const std::string &question);
 
-    dsp::Params params;
-    std::unique_ptr<Engine> engine;
-    QTimer applyTimer, saveTimer;
+    Client &client;
     bool updating = false;
-    bool quitting = false;
+    std::vector<std::string> listed;         // presets in the combo box
 
-    CurveView *curve = nullptr;
-    QSlider *sliders[dsp::kBands] = {};
-    QLabel *values[dsp::kBands] = {};
-    QComboBox *presets = nullptr, *filterType = nullptr, *interpolation = nullptr;
-    QCheckBox *master = nullptr, *eq = nullptr;
-    QDoubleSpinBox *postGain = nullptr, *threshold = nullptr, *release = nullptr;
-    QPushButton *removeButton = nullptr;
-    QLabel *status = nullptr;
-    QSystemTrayIcon *tray = nullptr;
+    GtkWidget *curve = nullptr, *presets = nullptr, *removeButton = nullptr;
+    GtkWidget *sliders[dsp::kBands] = {};
+    GtkWidget *values[dsp::kBands] = {};
+    bool held[dsp::kBands] = {};             // slider being dragged
+    GtkWidget *master = nullptr, *eq = nullptr, *filterType = nullptr, *interpolation = nullptr;
+    GtkWidget *postGain = nullptr, *threshold = nullptr, *release = nullptr, *status = nullptr;
 };

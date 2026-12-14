@@ -22,6 +22,7 @@ public:
 
 private:
     void build();
+    void fitUnits(int width);                 // dB and Hz, where there is room
     void select(int band);
     void setGain(int band, double db);
     void openPresets();
@@ -34,6 +35,8 @@ private:
 
     Client &client;
     bool updating = false;
+    bool units = false;                      // written after the numbers
+    guint unitsSource = 0;                   // a refresh waiting for that
     int band = 0;                            // selected
     double scrolled = 0;                     // touchpad scrolling not yet used
     std::string message;                     // shown in the bottom bar

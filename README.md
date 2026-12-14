@@ -35,6 +35,10 @@ WirePlumber 0.5 or newer, FFTW, ncurses, pkg-config, CMake and Ninja:
     ctest --test-dir build
     cmake --install build --prefix ~/.local
 
+The window and tray icon are built by default. To leave them out, and with them
+the need for GTK 3 and libappindicator, configure with `-DPWEQ_GUI=OFF`. The
+terminal interface and command line stay.
+
 ## Use
 
     pw-equalizer             # terminal interface
@@ -56,8 +60,9 @@ To start it with your session, have your compositor run `pw-equalizer -d`, or
 
 The window and the terminal interface are the same screen, in the Dracula
 colours: a live audio visualiser with the equalizer curve over it, and 15
-sliders. They take the same keys and mouse actions. The terminal needs at least
-80×20.
+sliders. They take the same keys and mouse actions. Values are written with their
+units (dB, Hz) where there is room, which in a terminal means 140 columns or
+more. The terminal needs at least 80×20.
 
 | Action | Keyboard | Mouse |
 |---|---|---|

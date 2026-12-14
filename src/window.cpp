@@ -16,6 +16,17 @@ static std::string decimal(double v)
     return buffer;
 }
 
+static std::string frequency(int band, bool units)
+{
+    const int f = int(dsp::kFreqs[band]);
+    const std::string number = f < 1000 ? std::to_string(f)
+                               : f % 1000 ? decimal(f / 1000.0)
+                                          : std::to_string(f / 1000);
+    if (units)
+        return number + (f < 1000 ? " Hz" : " kHz");
+    return f < 1000 ? number : number + "k";
+}
+
 static void colour(cairo_t *cr, unsigned rgb)
 {
     cairo_set_source_rgb(cr, (rgb >> 16) / 255.0, ((rgb >> 8) & 255) / 255.0, (rgb & 255) / 255.0);
@@ -126,6 +137,8 @@ Window::Window(Client &client) : client(client)
 
 Window::~Window()
 {
+    if (unitsSource)
+        g_source_remove(unitsSource);
     gtk_widget_destroy(widget);
 }
 
@@ -134,7 +147,7 @@ void Window::build()
     widget = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(widget), "PipeWire Equalizer");
     gtk_window_set_icon_name(GTK_WINDOW(widget), "pw-equalizer");
-    gtk_window_set_default_size(GTK_WINDOW(widget), 900, 560);
+    gtk_window_set_default_size(GTK_WINDOW(widget), 1000, 560);
     gtk_container_set_border_width(GTK_CONTAINER(widget), 10);
 
     GtkWidget *layout = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
@@ -236,11 +249,12 @@ void Window::build()
         gtk_scale_set_draw_value(GTK_SCALE(sliders[i]), FALSE);
         gtk_widget_set_can_focus(sliders[i], FALSE);
         gtk_widget_set_size_request(sliders[i], -1, 180);
-        const int f = int(dsp::kFreqs[i]);
-        const std::string name = f < 1000 ? std::to_string(f)
-                                 : f % 1000 ? decimal(f / 1000.0) + "k"
-                                            : std::to_string(f / 1000) + "k";
-        frequencies[i] = label(name.c_str(), "comment");
+        frequencies[i] = label(frequency(i, false).c_str(), "comment");
+        // the units must not make the window any harder to shrink
+        for (GtkWidget *l : {values[i], frequencies[i]}) {
+            gtk_label_set_width_chars(GTK_LABEL(l), 4);
+            gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+        }
 
         GtkWidget *column = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
         gtk_box_pack_start(GTK_BOX(column), values[i], FALSE, FALSE, 0);
@@ -267,6 +281,12 @@ void Window::build()
                          }),
                          this);
     }
+
+    g_signal_connect(bands, "size-allocate",
+                     G_CALLBACK(+[](GtkWidget *, GdkRectangle *area, gpointer self) {
+                         static_cast<Window *>(self)->fitUnits(area->width);
+                     }),
+                     this);
 
     auto clicked = [this](GtkWidget *b, void (*action)(Window &)) {
         g_object_set_data(G_OBJECT(b), "action", reinterpret_cast<gpointer>(action));
@@ -356,6 +376,30 @@ bool Window::key(const GdkEventKey &e)
     return true;
 }
 
+// Units are shown if the longest value fits its column with them.
+void Window::fitUnits(int width)
+{
+    PangoLayout *text = gtk_widget_create_pango_layout(widget, nullptr);
+    pango_layout_set_markup(text, "<b>-12.0 dB</b>", -1); // the selected one is bold
+    int longest = 0;
+    pango_layout_get_pixel_size(text, &longest, nullptr);
+    g_object_unref(text);
+
+    const bool fits = width / dsp::kBands >= longest + 2;
+    if (fits == units)
+        return;
+    units = fits;
+    if (!unitsSource)                        // not while GTK is still laying out
+        unitsSource = g_idle_add(
+            [](gpointer self) -> gboolean {
+                auto *w = static_cast<Window *>(self);
+                w->unitsSource = 0;
+                w->refresh();
+                return G_SOURCE_REMOVE;
+            },
+            this);
+}
+
 void Window::select(int i)
 {
     band = std::clamp(i, 0, dsp::kBands - 1);
@@ -376,7 +420,7 @@ void Window::drawCurve(cairo_t *cr)
     const dsp::Params &p = client.state().params;
     const double width = gtk_widget_get_allocated_width(curve);
     const double height = gtk_widget_get_allocated_height(curve);
-    const double left = 34, right = width - 6, top = 8, bottom = height - 8, range = 15;
+    const double left = units ? 54 : 34, right = width - 6, top = 8, bottom = height - 8, range = 15;
     auto yOf = [&](double db) { return (top + bottom) / 2 - db / range * (bottom - top) / 2; };
 
     cairo_set_line_width(cr, 1);
@@ -388,7 +432,7 @@ void Window::drawCurve(cairo_t *cr)
         cairo_stroke(cr);
 
         int w = 0, h = 0;
-        pango_layout_set_text(text, std::to_string(db).c_str(), -1);
+        pango_layout_set_text(text, (std::to_string(db) + (units ? " dB" : "")).c_str(), -1);
         pango_layout_get_pixel_size(text, &w, &h);
         colour(cr, col::comment);
         cairo_move_to(cr, left - 6 - w, yOf(db) - h / 2.0);
@@ -477,7 +521,9 @@ void Window::refresh()
     for (int i = 0; i < dsp::kBands; i++) {
         if (!held[i])
             gtk_range_set_value(GTK_RANGE(sliders[i]), p.gains[i]);
-        gtk_label_set_text(GTK_LABEL(values[i]), decimal(p.gains[i]).c_str());
+        const std::string value = decimal(p.gains[i]) + (units ? " dB" : "");
+        gtk_label_set_text(GTK_LABEL(values[i]), value.c_str());
+        gtk_label_set_text(GTK_LABEL(frequencies[i]), frequency(i, units).c_str());
         setClass(values[i], "selected", i == band);
         setClass(frequencies[i], "selected", i == band);
         setClass(sliders[i], "selected", i == band);

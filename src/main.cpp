@@ -2,9 +2,11 @@
 #include "cli.h"
 #include "client.h"
 #include "daemon.h"
-#include "tray.h"
 #include "tui.h"
+#ifdef PWEQ_GUI
+#include "tray.h"
 #include "window.h"
+#endif
 
 #include <algorithm>
 #include <clocale>
@@ -22,8 +24,10 @@ static const char *usage =
     "With no options, opens the terminal interface.\n"
     "\n"
     "Interfaces:\n"
+#ifdef PWEQ_GUI
     "  -w, --window          open the window\n"
     "  -t, --tray            show a tray icon\n"
+#endif
     "  -d, --daemon          run the equalizer in the background, with no interface\n"
     "\n"
     "Settings (done in the order given; an interface may follow):\n"
@@ -94,6 +98,7 @@ static int runDaemon(const Engine::Options &options)
     return status;
 }
 
+#ifdef PWEQ_GUI
 static int runGui(int argc, char **argv, Client &client, bool tray, bool window)
 {
     g_set_prgname("pw-equalizer");           // the Wayland application id
@@ -144,6 +149,7 @@ static int runGui(int argc, char **argv, Client &client, bool tray, bool window)
     client.onLost = nullptr;
     return 0;
 }
+#endif
 
 int main(int argc, char **argv)
 {
@@ -194,6 +200,11 @@ int main(int argc, char **argv)
         }
     }
 
+#ifndef PWEQ_GUI
+    if (tray || window)
+        return fail("this build has no window or tray icon (PWEQ_GUI was off)"), 2;
+#endif
+
     std::setlocale(LC_ALL, "");
     if (daemon && foreground) {
         if (!actions.empty() || quit || tray || window)
@@ -225,8 +236,10 @@ int main(int argc, char **argv)
         return 0;
     }
 
+#ifdef PWEQ_GUI
     if (gui)
         return runGui(argc, argv, client, tray, window);
+#endif
     if (daemon) {
         std::puts(running ? "pw-equalizer is already running" : "pw-equalizer started");
         return 0;

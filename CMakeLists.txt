@@ -7,18 +7,23 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
+option(PWEQ_GUI "Build the window and the tray icon (needs GTK 3)" ON)
+
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(FFTW REQUIRED IMPORTED_TARGET fftw3 fftw3f)
 pkg_check_modules(CURSES REQUIRED IMPORTED_TARGET ncursesw)
-pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0 gio-unix-2.0 json-glib-1.0)
-# Either flavour of the tray icon library
-pkg_check_modules(AYATANA IMPORTED_TARGET ayatana-appindicator3-0.1)
-if(AYATANA_FOUND)
-    set(INDICATOR PkgConfig::AYATANA)
-else()
-    pkg_check_modules(APPINDICATOR REQUIRED IMPORTED_TARGET appindicator3-0.1)
-    set(INDICATOR PkgConfig::APPINDICATOR)
+pkg_check_modules(GLIB REQUIRED IMPORTED_TARGET glib-2.0 gio-unix-2.0 json-glib-1.0)
+if(PWEQ_GUI)
+    pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
+    # Either flavour of the tray icon library
+    pkg_check_modules(AYATANA IMPORTED_TARGET ayatana-appindicator3-0.1)
+    if(AYATANA_FOUND)
+        set(INDICATOR PkgConfig::AYATANA)
+    else()
+        pkg_check_modules(APPINDICATOR REQUIRED IMPORTED_TARGET appindicator3-0.1)
+        set(INDICATOR PkgConfig::APPINDICATOR)
+    endif()
 endif()
 include(GNUInstallDirs)
 
@@ -27,11 +32,16 @@ target_link_libraries(dsp PUBLIC PkgConfig::FFTW)
 
 add_executable(pw-equalizer
     src/main.cpp src/cli.cpp src/daemon.cpp src/client.cpp src/protocol.cpp src/config.cpp
-    src/engine.cpp src/window.cpp src/tray.cpp src/tui.cpp src/canvas.cpp)
+    src/engine.cpp src/tui.cpp src/canvas.cpp)
 target_link_libraries(pw-equalizer PRIVATE dsp PkgConfig::PIPEWIRE PkgConfig::CURSES
-    PkgConfig::GTK ${INDICATOR})
-if(AYATANA_FOUND)
-    target_compile_definitions(pw-equalizer PRIVATE PWEQ_AYATANA)
+    PkgConfig::GLIB)
+if(PWEQ_GUI)
+    target_sources(pw-equalizer PRIVATE src/window.cpp src/tray.cpp)
+    target_link_libraries(pw-equalizer PRIVATE PkgConfig::GTK ${INDICATOR})
+    target_compile_definitions(pw-equalizer PRIVATE PWEQ_GUI)
+    if(AYATANA_FOUND)
+        target_compile_definitions(pw-equalizer PRIVATE PWEQ_AYATANA)
+    endif()
 endif()
 target_compile_definitions(pw-equalizer PRIVATE PWEQ_VERSION="${PROJECT_VERSION}")
 target_compile_options(pw-equalizer PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
@@ -42,6 +52,8 @@ target_link_libraries(test_dsp PRIVATE dsp)
 add_test(NAME dsp COMMAND test_dsp)
 
 install(TARGETS pw-equalizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES data/pw-equalizer.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES data/pw-equalizer.svg
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+if(PWEQ_GUI)                                 # both are for the window
+    install(FILES data/pw-equalizer.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES data/pw-equalizer.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+endif()

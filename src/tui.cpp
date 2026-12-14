@@ -30,6 +30,7 @@ constexpr int kEscape = 27;
 constexpr double kRange = 12;                // slider travel, dB
 constexpr double kCurveRange = 15;           // as in the window
 constexpr int kMinColumns = 80, kMinLines = 20;
+constexpr int kUnitColumn = 9;               // "-12.0 dB" and a space
 
 using Text = std::u32string;
 
@@ -80,12 +81,12 @@ Text number(double v, int decimals)
 double tenth(double v) { return std::round(v * 10) / 10.0; }
 Text decimal(double v) { return number(v, 1); }
 
-Text frequency(int band)
+Text frequency(int band, bool units)
 {
     const double f = dsp::kFreqs[band];
     if (f < 1000)
-        return number(f, 0);
-    return number(f / 1000, std::fmod(f, 1000) == 0 ? 0 : 1) + U"k";
+        return number(f, 0) + (units ? U" Hz" : U"");
+    return number(f / 1000, std::fmod(f, 1000) == 0 ? 0 : 1) + (units ? U" kHz" : U"k");
 }
 
 // What a click or the wheel did
@@ -123,6 +124,8 @@ private:
     void drawDialog();
     void drawHelp();
     void drawTooSmall();
+    // dB and Hz are written where each band's column has room for them
+    bool units() const { return (COLS - 5) / dsp::kBands >= kUnitColumn; }
     bool tooSmall() const { return COLS < kMinColumns || LINES < kMinLines; }
     std::vector<Item> footer();
     int flow(const std::vector<Item> &items, int y, bool paint);
@@ -307,7 +310,7 @@ void Tui::drawHeader()
 void Tui::drawCurve(int top, int height)
 {
     const dsp::Params &p = client.state().params;
-    const int left = 5, width = COLS - left - 1;
+    const int left = units() ? 8 : 5, width = COLS - left - 1;
     if (width < 10)
         return;
     auto rowOf = [&](double db) {
@@ -315,8 +318,8 @@ void Tui::drawCurve(int top, int height)
     };
     const int step = height >= 11 ? 6 : 12;
     for (int db = -12; db <= 12; db += step) {
-        const Text label = number(db, 0);
-        canvas.put(top + rowOf(db), 4 - length(label), label, {col::comment});
+        const Text label = number(db, 0) + (units() ? U" dB" : U"");
+        canvas.put(top + rowOf(db), left - 1 - length(label), label, {col::comment});
         canvas.put(top + rowOf(db), left, Text(width, U'─'), {col::current});
     }
 
@@ -391,7 +394,7 @@ void Tui::drawSliders(int top, int height)
 {
     const dsp::Params &p = client.state().params;
     const bool on = p.master;
-    const int column = std::clamp((COLS - 5) / dsp::kBands, 5, 7);
+    const int column = units() ? kUnitColumn : std::clamp((COLS - 5) / dsp::kBands, 5, 7);
     const int left = (COLS - dsp::kBands * column) / 2 + 2;
     sliderTop = top + 1;                     // values above, frequencies below
     sliderHeight = std::max(3, height - 2);
@@ -402,10 +405,13 @@ void Tui::drawSliders(int top, int height)
         const Style label{selected ? col::pink : col::foreground, col::background, selected};
         auto centred = [&](const Text &text) { return mid - length(text) / 2; };
         Text value = decimal(p.gains[i]);
-        if (value.size() > 4)                // "-12.0" would run into its neighbour
+        if (units())
+            value += U" dB";
+        else if (value.size() > 4)           // "-12.0" would run into its neighbour
             value = number(p.gains[i], 0);
         canvas.put(top, std::min(centred(value), x + column - length(value)), value, label);
-        canvas.put(sliderTop + sliderHeight, centred(frequency(i)), frequency(i),
+        const Text hertz = frequency(i, units());
+        canvas.put(sliderTop + sliderHeight, centred(hertz), hertz,
                    {selected ? col::pink : col::comment, col::background, selected});
 
         const int knob = int(std::lround((kRange - std::clamp(p.gains[i], -kRange, kRange))

@@ -7,9 +7,9 @@ pkgdesc="A simple 15-band equalizer for PipeWire, with window, terminal and tray
 arch=('x86_64' 'aarch64')
 url="https://github.com/diljitht/pw-equalizer"
 license=('GPL-3.0-or-later')
-depends=('fftw' 'gcc-libs' 'glib2' 'glibc' 'gtk3' 'json-glib' 'libappindicator' 'libpipewire'
-         'ncurses' 'wireplumber')
-makedepends=('cmake' 'git' 'ninja' 'pipewire')
+depends=('cairo' 'fftw' 'gcc-libs' 'glib2>=2.74' 'glibc' 'gtk3' 'json-glib' 'libappindicator'
+         'libpipewire' 'ncurses' 'pango' 'pipewire' 'wireplumber>=0.5')
+makedepends=('cmake>=3.20' 'git' 'ninja')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
 sha256sums=('8389fda5e7934aee7e0554b574650685355c2bb121cfa320685b55f9a3d68de4')
 

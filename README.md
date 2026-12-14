@@ -25,10 +25,9 @@ On Arch Linux, build the package:
     cd pw-equalizer/packaging
     makepkg -si
 
-Elsewhere, download the source of the
-[latest release](https://github.com/diljitht/pw-equalizer/releases/latest). You
-need GTK 3, json-glib, libappindicator (or the Ayatana fork), PipeWire with
-WirePlumber 0.5 or newer, FFTW, ncurses, pkg-config, CMake and Ninja:
+Elsewhere, install the [dependencies](#dependencies), download the source of the
+[latest release](https://github.com/diljitht/pw-equalizer/releases/latest) and
+run:
 
     cmake -B build -G Ninja
     cmake --build build
@@ -38,6 +37,42 @@ WirePlumber 0.5 or newer, FFTW, ncurses, pkg-config, CMake and Ninja:
 The window and tray icon are built by default. To leave them out, and with them
 the need for GTK 3 and libappindicator, configure with `-DPWEQ_GUI=OFF`. The
 terminal interface and command line stay.
+
+## Dependencies
+
+Package names are those of Arch Linux; `pkg-config` names are given to help find
+them elsewhere.
+
+**To run any part of it** (daemon, terminal interface, command line):
+
+| Package | `pkg-config` name | Used for |
+|---|---|---|
+| `pipewire`, `libpipewire` | `libpipewire-0.3` | audio |
+| `wireplumber` 0.5 or newer | | putting the equalizer in front of your output |
+| `fftw` | `fftw3`, `fftw3f` (double and single precision) | filter and visualizer |
+| `glib2` 2.74 or newer | `glib-2.0`, `gio-unix-2.0` | main loop, settings |
+| `json-glib` | `json-glib-1.0` | talking to the daemon |
+| `ncurses`, with wide characters | `ncursesw` | terminal interface |
+| `glibc`, `gcc-libs` | | C and C++ runtime |
+
+The terminal interface is always built and needs nothing beyond this table. It
+wants a UTF-8 terminal with mouse support; 24-bit colour is used when
+`COLORTERM` says it is there, and 256 colours otherwise.
+
+**For the window and tray icon** (not needed with `-DPWEQ_GUI=OFF`):
+
+| Package | `pkg-config` name | Used for |
+|---|---|---|
+| `gtk3` | `gtk+-3.0` | window and menus |
+| `cairo`, `pango` | come with `gtk+-3.0` | graph and its labels |
+| `libappindicator` | `appindicator3-0.1`, or the Ayatana fork, `ayatana-appindicator3-0.1` | tray icon |
+
+The tray icon also needs a panel that shows status notifier items.
+
+**To build:** a C++20 compiler (`gcc`), `cmake` 3.20 or newer, `ninja` and
+`pkgconf`, plus the development files of the libraries above where your
+distribution packages them separately. `makepkg` also needs `git` and the
+`base-devel` group.
 
 ## Use
 

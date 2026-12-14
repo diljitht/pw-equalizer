@@ -81,11 +81,14 @@ void Canvas::fill(int y, int x, int height, int width, Style style)
         put(row, x, std::u32string(std::max(0, width), U' '), style);
 }
 
+// Writes only the lines that changed: the visualiser redraws 30 times a second.
 void Canvas::present(bool force)
 {
-    std::string out;
+    if (force || last.size() != size_t(h))
+        last.assign(h, {});
+    std::string changed;
     for (int y = 0; y < h; y++) {
-        out += "\033[" + std::to_string(y + 1) + ";1H";
+        std::string out = "\033[" + std::to_string(y + 1) + ";1H";
         Style active;
         bool first = true;
         for (int x = 0; x < w; x++) {
@@ -102,12 +105,15 @@ void Canvas::present(bool force)
             char utf8[6];
             out.append(utf8, g_unichar_to_utf8(cell.c, utf8));
         }
+        if (out != last[y]) {
+            changed += out;
+            last[y] = std::move(out);
+        }
     }
-    if (!force && out == last)
+    if (changed.empty())
         return;
-    last = out;
     // "synchronized update": terminals that know it swap the frame in one go
-    const std::string frame = "\033[?2026h" + out + "\033[0m\033[?2026l";
+    const std::string frame = "\033[?2026h" + changed + "\033[0m\033[?2026l";
     std::fwrite(frame.data(), 1, frame.size(), stdout);
     std::fflush(stdout);
 }

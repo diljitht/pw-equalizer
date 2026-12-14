@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "cli.h"
 #include "client.h"
 #include "daemon.h"
 #include "tray.h"
 #include "tui.h"
 #include "window.h"
 
+#include <algorithm>
 #include <clocale>
 #include <cstdio>
 #include <cstring>
@@ -19,19 +21,36 @@ static const char *usage =
     "\n"
     "With no options, opens the terminal interface.\n"
     "\n"
-    "  -d, --daemon     run the equalizer in the background, with no interface\n"
-    "  -t, --tray       show a tray icon\n"
-    "  -w, --window     open the window\n"
-    "      --preset NAME  load a preset\n"
-    "      --toggle     enable or bypass the equalizer\n"
-    "      --quit       stop the equalizer\n"
-    "  -h, --help       show this help\n"
-    "      --version    show the version\n"
+    "Interfaces:\n"
+    "  -w, --window          open the window\n"
+    "  -t, --tray            show a tray icon\n"
+    "  -d, --daemon          run the equalizer in the background, with no interface\n"
+    "\n"
+    "Settings (done in the order given; an interface may follow):\n"
+    "      --status          show whether it is enabled, the preset and the bands\n"
+    "      --enable          switch the equalizer on\n"
+    "      --disable         pass audio through untouched\n"
+    "      --toggle          switch between the two\n"
+    "      --list-presets    list the presets\n"
+    "      --preset NAME     load a preset\n"
+    "      --gains LIST      set all 15 bands, e.g. 3,3,6,8,9,7,6,6,5,8,4,4,8,10,8\n"
+    "      --file PATH       set the bands from a file: 15 gains, or a preset .conf\n"
+    "      --band FREQ=DB    set one band, e.g. --band 1k=-2.5\n"
+    "      --zero FREQ       set one band to 0 dB\n"
+    "      --save NAME       save the bands as a preset of yours (replaces it)\n"
+    "      --delete NAME     delete one of your presets\n"
+    "      --quit            stop the equalizer\n"
+    "\n"
+    "Bands, in Hz: 25 40 63 100 160 250 400 630 1k 1.6k 2.5k 4k 6.3k 10k 16k.\n"
+    "Gains are in dB, from -12 to 12.\n"
+    "\n"
+    "  -h, --help            show this help\n"
+    "      --version         show the version\n"
     "\n"
     "Used when the daemon is started:\n"
-    "      --foreground   with --daemon, do not detach (for service managers)\n"
-    "      --no-smart     do not attach to the default output; offer a plain sink\n"
-    "      --target NODE  with --no-smart, the node the sink plays to\n"
+    "      --foreground      with --daemon, do not detach (for service managers)\n"
+    "      --no-smart        do not attach to the default output; offer a plain sink\n"
+    "      --target NODE     with --no-smart, the node the sink plays to\n"
     "\n"
     "The interfaces start the daemon if needed; closing them leaves it running.\n";
 
@@ -96,6 +115,7 @@ static int runGui(int argc, char **argv, Client &client, bool tray, bool window)
         if (window)
             icon->showWindow();
         client.onUpdate = [&] { icon->refresh(); };
+        client.onSpectrum = [&] { icon->spectrum(); };
         client.onError = [&](const std::string &m) { icon->showError(m); };
     } else {
         main = std::make_unique<Window>(client);
@@ -106,6 +126,7 @@ static int runGui(int argc, char **argv, Client &client, bool tray, bool window)
                          }),
                          nullptr);
         client.onUpdate = [&] { main->refresh(); };
+        client.onSpectrum = [&] { main->spectrum(); };
         client.onError = [&](const std::string &m) { main->showError(m); };
         client.onRaise = [&] { main->present(); };
         main->present();
@@ -113,6 +134,7 @@ static int runGui(int argc, char **argv, Client &client, bool tray, bool window)
     client.onLost = [] { gtk_main_quit(); };
     gtk_main();
     client.onUpdate = nullptr;
+    client.onSpectrum = nullptr;
     client.onError = nullptr;
     client.onRaise = nullptr;
     client.onLost = nullptr;
@@ -122,14 +144,15 @@ static int runGui(int argc, char **argv, Client &client, bool tray, bool window)
 int main(int argc, char **argv)
 {
     bool daemon = false, foreground = false, tray = false, window = false;
-    bool toggle = false, quit = false;
-    std::string preset;
+    bool quit = false;
+    std::vector<cli::Action> actions;
     Engine::Options options;
     std::vector<std::string> daemonArgs;
 
     for (int i = 1; i < argc; i++) {
         const std::string arg = argv[i];
         const bool hasValue = i + 1 < argc;
+        std::string error;
         if (arg == "-h" || arg == "--help") {
             std::fputs(usage, stdout);
             return 0;
@@ -144,12 +167,14 @@ int main(int argc, char **argv)
             tray = true;
         } else if (arg == "-w" || arg == "--window") {
             window = true;
-        } else if (arg == "--toggle") {
-            toggle = true;
         } else if (arg == "--quit") {
             quit = true;
-        } else if (arg == "--preset" && hasValue) {
-            preset = argv[++i];
+        } else if (cli::takes(arg) >= 0 && (cli::takes(arg) == 0 || hasValue)) {
+            const std::string value = cli::takes(arg) ? argv[++i] : "";
+            cli::Action action;
+            if (!cli::parse(arg, value, action, error))
+                return fail(error.c_str()), 2;
+            actions.push_back(action);
         } else if (arg == "--no-smart") {
             options.smart = false;
             daemonArgs.push_back(arg);
@@ -167,28 +192,27 @@ int main(int argc, char **argv)
         return runDaemon(options);
 
     const bool gui = (tray || window) && !quit;
-    const bool terminal = !gui && !daemon && !quit && !toggle && preset.empty();
+    const bool terminal = !gui && !daemon && !quit && actions.empty();
     if (terminal && (!::isatty(STDIN_FILENO) || !::isatty(STDOUT_FILENO)))
         return fail("the terminal interface needs a terminal; try --window or --help");
 
     Client client;
-    if (quit) {
-        if (client.connect())
-            client.quitDaemon();
-        return 0;
+    bool running = client.connect();
+    // Asking a question, or quitting, does not start the daemon.
+    const bool needed = gui || daemon || terminal
+                        || std::any_of(actions.begin(), actions.end(), cli::changes);
+    if (!running && needed) {
+        if (!client.start(daemonArgs))
+            return fail("could not start the daemon");
     }
-    const bool running = client.connect();
-    if (!running && !client.start(daemonArgs))
-        return fail("could not start the daemon");
-    if (!preset.empty()) {
-        client.loadPreset(preset);
-        const std::string error = client.wait();
-        if (!error.empty())
+    for (const cli::Action &action : actions) {
+        std::string error;
+        if (!cli::run(action, client, running || needed, error))
             return fail(error.c_str());
     }
-    if (toggle) {
-        client.toggle();
-        client.wait();
+    if (quit) {
+        client.quitDaemon();
+        return 0;
     }
 
     if (gui)

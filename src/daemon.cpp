@@ -57,14 +57,15 @@ Daemon::Daemon(const Engine::Options &options, GMainLoop *loop) : loop(loop)
         // from the PipeWire thread: hand over to the main loop
         g_idle_add_once([](gpointer self) { static_cast<Daemon *>(self)->broadcast(); }, this);
     });
-    engine->apply(params);
+    engine->apply(params);                   // no FFT is being planned after this
+    analyser = std::make_unique<dsp::Analyser>();
 }
 
 Daemon::~Daemon()
 {
     engine.reset();
     config::save(settingsPath(), params);
-    for (unsigned source : {serverSource, applySource, saveSource})
+    for (unsigned source : {serverSource, applySource, saveSource, spectrumSource})
         if (source)
             g_source_remove(source);
     peers.clear();
@@ -139,6 +140,10 @@ void Daemon::handle(Peer &peer, const protocol::Object &message)
         error = savePreset(name);
     } else if (command == "delete") {
         error = deletePreset(name);
+    } else if (command == "spectrum") {
+        peer.spectrum = protocol::flag(message, "on");
+        if (peer.spectrum)
+            watchSpectrum();
     } else if (command == "raise") {
         const protocol::Object m = protocol::object();
         json_object_set_boolean_member(m.get(), "raise", TRUE);
@@ -225,6 +230,64 @@ void Daemon::changed()
             },
             this);
     }
+}
+
+void Daemon::watchSpectrum()
+{
+    silenceSent = false;                     // tell the newcomer
+    if (!spectrumSource) {
+        spectrumSource = g_timeout_add(
+            33,
+            [](gpointer self) -> gboolean {
+                auto *d = static_cast<Daemon *>(self);
+                if (d->sendSpectrum())
+                    return G_SOURCE_CONTINUE;
+                d->spectrumSource = 0;
+                return G_SOURCE_REMOVE;
+            },
+            this);
+    }
+}
+
+bool Daemon::sendSpectrum()
+{
+    bool wanted = false;
+    for (const auto &[id, peer] : peers)
+        wanted = wanted || peer.spectrum;
+    if (!wanted)
+        return false;
+
+    std::array<float, dsp::kWindow> samples;
+    const uint64_t count = engine->recent(samples);
+    const int64_t now = g_get_monotonic_time();
+    if (count != heard) {
+        heard = count;
+        heardAt = now;
+    }
+    // audio arrives in blocks; only a longer gap means it has stopped
+    dsp::Levels fresh{};
+    if (heard && now - heardAt < 250000)
+        analyser->analyse(samples, engine->state().sampleRate, fresh);
+    bool silent = true;
+    for (int i = 0; i < dsp::kBars; i++) {
+        levels[i] = std::max(fresh[i], levels[i] - 0.05f); // bars fall gently
+        levels[i] = std::max(levels[i], 0.f);
+        silent = silent && levels[i] == 0;
+    }
+    if (silent && silenceSent)
+        return true;
+    silenceSent = silent;
+
+    JsonArray *bars = json_array_new();
+    for (float level : levels)
+        json_array_add_int_element(bars, std::lround(level * 100));
+    const protocol::Object m = protocol::object();
+    json_object_set_array_member(m.get(), "spectrum", bars);
+    const std::string line = protocol::write(m);
+    for (auto &[id, peer] : peers)
+        if (peer.spectrum && peer.lines->idle()) // skip anyone falling behind
+            peer.lines->send(line);
+    return true;
 }
 
 void Daemon::sendState(Peer &peer)

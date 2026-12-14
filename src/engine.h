@@ -4,6 +4,7 @@
 
 #include "dsp.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -29,6 +30,8 @@ public:
     ~Engine();
 
     void apply(const dsp::Params &params);
+    // Copies the latest output (mono); the count grows while audio flows.
+    uint64_t recent(std::array<float, dsp::kWindow> &samples) const;
     State state() const;
 
     struct Impl;

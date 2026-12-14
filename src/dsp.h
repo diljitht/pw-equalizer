@@ -22,6 +22,23 @@ constexpr int kPart = 128;                   // convolution partition size
 constexpr int kParts = kTaps / kPart;
 constexpr int kBins = kPart + 1;
 
+// The visualiser: bars spaced evenly on a log scale from 20 Hz to 20 kHz
+constexpr int kBars = 64;
+constexpr int kWindow = 4096;                // samples analysed at a time
+using Levels = std::array<float, kBars>;     // 0 (silence) .. 1 (full scale)
+
+class Analyser {
+public:
+    Analyser();                              // plans an FFT: not thread safe
+    ~Analyser();
+    Analyser(const Analyser &) = delete;
+    void analyse(const std::array<float, kWindow> &samples, double sampleRate, Levels &out);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> d;
+};
+
 struct Params {
     bool master = true;                      // off: untouched passthrough
     std::array<double, kBands> gains{};      // dB

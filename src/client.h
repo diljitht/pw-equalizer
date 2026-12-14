@@ -22,6 +22,7 @@ public:
 
     // Any of these may be left unset.
     std::function<void()> onUpdate;
+    std::function<void()> onSpectrum;        // new visualiser levels
     std::function<void(const std::string &)> onError;
     std::function<void()> onRaise;
     std::function<void()> onLost;            // the daemon went away
@@ -33,6 +34,8 @@ public:
     std::string wait(int timeoutMs = 5000);
 
     const State &state() const { return current; }
+    const dsp::Levels &spectrum() const { return levels; }
+    void watchSpectrum(bool on);
     const Preset *preset(const std::string &name) const;
 
     // Edits the settings and sends what changed.
@@ -51,6 +54,7 @@ private:
 
     std::unique_ptr<protocol::Lines> lines;
     State current;
+    dsp::Levels levels{};
     int sent = 0, acked = -1;
     std::string error;
 };

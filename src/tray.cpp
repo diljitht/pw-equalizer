@@ -10,15 +10,29 @@
 // libappindicator is what speaks the status notifier protocol to panels
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-GtkWidget *Tray::item(GtkWidget *target, const char *label, void (*action)(Tray &))
+// A menu entry with an icon beside it. (Deprecated in GTK, but it is what panels
+// are told the icons of.)
+static GtkWidget *entryWithIcon(const char *icon, const char *label)
 {
-    GtkWidget *entry = gtk_menu_item_new_with_label(label);
-    gtk_menu_shell_append(GTK_MENU_SHELL(target), entry);
+    GtkWidget *entry = gtk_image_menu_item_new_with_label(label);
+    gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(entry),
+                                  gtk_image_new_from_icon_name(icon, GTK_ICON_SIZE_MENU));
+    gtk_image_menu_item_set_always_show_image(GTK_IMAGE_MENU_ITEM(entry), TRUE);
+    return entry;
+}
+
+GtkWidget *Tray::item(const char *icon, const char *label, void (*action)(Tray &))
+{
+    GtkWidget *entry = entryWithIcon(icon, label);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), entry);
     g_object_set_data(G_OBJECT(entry), "action", reinterpret_cast<gpointer>(action));
     g_signal_connect(entry, "activate", G_CALLBACK(+[](GtkMenuItem *source, gpointer self) {
+                         auto *t = static_cast<Tray *>(self);
+                         if (t->updating)
+                             return;
                          auto run = reinterpret_cast<void (*)(Tray &)>(
                              g_object_get_data(G_OBJECT(source), "action"));
-                         run(*static_cast<Tray *>(self));
+                         run(*t);
                      }),
                      this);
     return entry;
@@ -35,20 +49,12 @@ Tray::Tray(Client &client) : client(client)
     app_indicator_set_title(indicator, "PipeWire Equalizer");
 
     menu = gtk_menu_new();
-    enabled = gtk_check_menu_item_new_with_label("Enabled");
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), enabled);
-    g_signal_connect(enabled, "toggled", G_CALLBACK(+[](GtkCheckMenuItem *, gpointer self) {
-                         auto *t = static_cast<Tray *>(self);
-                         if (!t->updating)
-                             t->client.toggle();
-                     }),
-                     this);
-    presets = gtk_menu_item_new_with_label("Preset");
-    gtk_menu_shell_append(GTK_MENU_SHELL(menu), presets);
+    // says, and shows, whether the equalizer is on; a click switches it
+    enabled = item("object-select-symbolic", "Enabled", [](Tray &t) { t.client.toggle(); });
+    presets = item("view-list-symbolic", "Preset", [](Tray &) {});
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    item(menu, "Show window", [](Tray &t) { t.showWindow(); });
-    item(menu, "Close tray icon", [](Tray &) { gtk_main_quit(); });
-    item(menu, "Stop equalizer", [](Tray &t) { t.client.quitDaemon(); });
+    item("window-new-symbolic", "Show window", [](Tray &t) { t.showWindow(); });
+    item("window-close-symbolic", "Close tray icon", [](Tray &) { gtk_main_quit(); });
     refresh();
     gtk_widget_show_all(menu);
     app_indicator_set_menu(indicator, GTK_MENU(menu));
@@ -65,7 +71,11 @@ void Tray::refresh()
 {
     const Client::State &state = client.state();
     updating = true;
-    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(enabled), state.params.master);
+    const bool on = state.params.master;
+    gtk_menu_item_set_label(GTK_MENU_ITEM(enabled), on ? "Enabled" : "Disabled");
+    gtk_image_set_from_icon_name(
+        GTK_IMAGE(gtk_image_menu_item_get_image(GTK_IMAGE_MENU_ITEM(enabled))),
+        on ? "object-select-symbolic" : "action-unavailable-symbolic", GTK_ICON_SIZE_MENU);
 
     std::vector<std::string> names;
     for (const Client::Preset &preset : state.presets)
@@ -100,6 +110,12 @@ void Tray::refresh()
     updating = false;
     if (window)
         window->refresh();
+}
+
+void Tray::spectrum()
+{
+    if (window)
+        window->spectrum();
 }
 
 void Tray::showError(const std::string &message)

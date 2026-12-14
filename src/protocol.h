@@ -40,6 +40,7 @@ public:
     Lines(const Lines &) = delete;
 
     void send(const std::string &data);
+    bool idle() const { return out.empty(); } // nothing waiting to be written
     bool flush(int timeoutMs);               // false if data is still waiting
     bool receive(int timeoutMs);             // handle input now; false once closed
     bool closed() const { return isClosed; }

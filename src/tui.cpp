@@ -87,7 +87,7 @@ public:
     void mouse(const MEVENT &event);
 
 private:
-    enum class Mode { Main, Presets, Name, Delete };
+    enum class Mode { Main, Presets, Name, Replace, Delete };
 
     // Something on screen that reacts to the mouse
     struct Target {
@@ -123,7 +123,7 @@ private:
     void nameKey(int code, bool special);
     void openPresets();
     void saveName();
-    void confirmDelete(bool yes);
+    void confirm(bool yes);
 
     Client &client;
     GMainLoop *loop;
@@ -223,7 +223,7 @@ void Tui::draw(bool force)
     const int top = 2;
     const int room = footerTop - top - 1;
     // an odd height keeps the grid lines evenly spaced
-    const int curve = (std::clamp((room - 3) * 2 / 5, 5, 11) - 1) | 1;
+    const int curve = (std::clamp((room - 3) * 2 / 5, 5, 15) - 1) | 1;
     drawCurve(top, curve);
     const int slidersTop = top + curve + (LINES >= 22 ? 1 : 0);
     drawSliders(slidersTop, top + room - slidersTop);
@@ -259,7 +259,7 @@ void Tui::drawHeader()
     auto toggle = press(' ');
     int x = place(0, 1, on ? U"[✓]" : U"[ ]",
                   {on ? col::green : col::red, col::background, true}, toggle);
-    x = place(0, x, on ? U" Enabled" : U" Bypassed", {on ? col::foreground : col::red}, toggle);
+    x = place(0, x, on ? U" Enabled" : U" Disabled", {on ? col::foreground : col::red}, toggle);
     // the everyday status sits beside it; warnings have room in the bottom bar
     if (!s.status.starts_with("Error") && !s.status.starts_with("JamesDSP"))
         place(0, x + 2, wide(s.status), {col::green});
@@ -267,9 +267,9 @@ void Tui::drawHeader()
     const Client::Preset *selected = client.preset(s.preset);
     const bool own = selected && selected->own;
     const Text current = s.preset.empty() ? Text(U"Custom") : wide(s.preset);
-    const int room = std::clamp(COLS - 66, 8, 18);
+    const int room = std::clamp(COLS - 69, 8, 18);
     const Text combo = U" " + fit(current, room) + U" ▾ ";
-    const int width = 7 + length(combo) + 1 + 11 + 1 + 7;
+    const int width = 7 + length(combo) + 1 + 11 + 1 + 10;
     x = place(0, COLS - width - 1, U"Preset ", {col::comment});
     presetColumn = x;
     x = place(0, x, combo, {col::foreground, col::current}, [this](Press p) {
@@ -281,7 +281,7 @@ void Tui::drawHeader()
             openPresets();
     });
     x = place(0, x + 1, U"[s Save as]", {col::cyan}, press('s'));
-    place(0, x + 1, U"[x Del]", {own ? col::red : col::comment}, press('x'));
+    place(0, x + 1, U"[x Delete]", {own ? col::red : col::comment}, press('x'));
 }
 
 // The requested frequency response, drawn with braille dots on a log scale
@@ -299,6 +299,24 @@ void Tui::drawCurve(int top, int height)
         const Text label = number(db, 0);
         canvas.put(top + rowOf(db), 4 - length(label), label, {col::comment});
         canvas.put(top + rowOf(db), left, Text(width, U'─'), {col::current});
+    }
+
+    // The live spectrum behind the curve: a bar in every other column, drawn
+    // with eighth blocks from the bottom up
+    const dsp::Levels &levels = client.spectrum();
+    std::vector<int> eighths(width, 0);
+    for (int c = 0; c < width; c += 2) {
+        const int from = c * dsp::kBars / width;
+        const int to = std::max(from + 1, std::min(dsp::kBars, (c + 2) * dsp::kBars / width));
+        float level = 0;
+        for (int i = from; i < to; i++)
+            level = std::max(level, levels[i]);
+        eighths[c] = int(std::lround(level * height * 8));
+        for (int row = 0; row < height; row++) {
+            const int part = std::min(8, eighths[c] - (height - 1 - row) * 8);
+            if (part > 0)
+                canvas.put(top + row, left + c, Text(1, char32_t(0x2580 + part)), {col::spectrum});
+        }
     }
 
     const dsp::Curve curve(p.gains);
@@ -320,8 +338,12 @@ void Tui::drawCurve(int top, int height)
     const unsigned colour = p.master ? col::purple : col::comment;
     for (int row = 0; row < height; row++)
         for (int c = 0; c < width; c++)
-            if (const int v = cells[size_t(row) * width + c])
-                canvas.put(top + row, left + c, Text(1, char32_t(0x2800 + v)), {colour});
+            if (const int v = cells[size_t(row) * width + c]) {
+                // where the curve crosses a full bar, keep the bar behind it
+                const bool full = eighths[c] >= (height - row) * 8;
+                canvas.put(top + row, left + c, Text(1, char32_t(0x2800 + v)),
+                           {colour, full ? col::spectrum : col::background});
+            }
 }
 
 void Tui::drawSliders(int top, int height)
@@ -387,7 +409,6 @@ std::vector<Tui::Item> Tui::footer()
         items.push_back({shown, {col::orange, col::current, true}, {}});
     items.push_back({U"[0 Zero band]", key, press('0'), 3, !shown.empty()});
     items.push_back({U"[q Close]", key, press('q')});
-    items.push_back({U"[Q Stop]", {col::red, col::current}, press('Q')});
     items.push_back({U"←→ band  ↑↓ gain", {col::comment, col::current}, {}, 2});
     return items;
 }
@@ -445,12 +466,15 @@ void Tui::drawDialog()
         place(y + 5, at + 2, U"[Esc Cancel]", button,
               [this](Press p) { if (p == Press::Left) mode = Mode::Main; });
     } else {
-        canvas.put(y + 1, x + 2, U"Delete preset", {col::purple, col::current, true});
-        canvas.put(y + 3, x + 2, fit(U"Delete \"" + name + U"\"?", width - 4), text);
+        const bool replace = mode == Mode::Replace;
+        canvas.put(y + 1, x + 2, replace ? U"Replace preset" : U"Delete preset",
+                   {col::purple, col::current, true});
+        const Text verb = replace ? U"Replace" : U"Delete";
+        canvas.put(y + 3, x + 2, fit(verb + U" \"" + name + U"\"?", width - 4), text);
         int at = place(y + 5, x + 2, U"[y Yes]", {col::red, col::current, true},
-                       [this](Press p) { if (p == Press::Left) confirmDelete(true); });
+                       [this](Press p) { if (p == Press::Left) confirm(true); });
         place(y + 5, at + 2, U"[n No]", button,
-              [this](Press p) { if (p == Press::Left) confirmDelete(false); });
+              [this](Press p) { if (p == Press::Left) confirm(false); });
     }
 }
 
@@ -524,8 +548,9 @@ void Tui::key(int code, bool special)
     case Mode::Name:
         nameKey(code, special);
         break;
+    case Mode::Replace:
     case Mode::Delete:
-        confirmDelete(code == 'y' || code == 'Y');
+        confirm(code == 'y' || code == 'Y');
         break;
     }
 }
@@ -540,19 +565,29 @@ void Tui::openPresets()
             entry = i;
 }
 
-void Tui::confirmDelete(bool yes)
+void Tui::confirm(bool yes)
 {
-    if (yes)
-        client.deletePreset(narrow(name));
+    if (yes) {
+        if (mode == Mode::Replace)
+            client.savePreset(narrow(name));
+        else
+            client.deletePreset(narrow(name));
+    }
     mode = Mode::Main;
 }
 
 void Tui::saveName()
 {
     const size_t a = name.find_first_not_of(U' '), b = name.find_last_not_of(U' ');
-    if (a != Text::npos)
-        client.savePreset(narrow(name.substr(a, b - a + 1)));
     mode = Mode::Main;
+    if (a == Text::npos)
+        return;
+    name = name.substr(a, b - a + 1);
+    const Client::Preset *existing = client.preset(narrow(name));
+    if (existing && existing->own)
+        mode = Mode::Replace;                // ask first
+    else
+        client.savePreset(narrow(name));
 }
 
 void Tui::mainKey(int code)
@@ -585,7 +620,6 @@ void Tui::mainKey(int code)
         break;
     }
     case 'q': case kEscape: g_main_loop_quit(loop); break;
-    case 'Q': client.quitDaemon(); g_main_loop_quit(loop); break;
     }
 }
 
@@ -694,6 +728,7 @@ int runTui(Client &client)
         },
         &handle);
     client.onUpdate = [&] { tui.draw(); };
+    client.onSpectrum = [&] { tui.draw(); };
     client.onError = [&](const std::string &m) {
         tui.message = m;
         tui.draw();
@@ -704,8 +739,10 @@ int runTui(Client &client)
     };
 
     tui.draw(true);
+    client.watchSpectrum(true);
     g_main_loop_run(loop);
     client.onUpdate = nullptr;
+    client.onSpectrum = nullptr;
     client.onError = nullptr;
     client.onLost = nullptr;
     g_source_remove(inputSource);

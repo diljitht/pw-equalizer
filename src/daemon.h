@@ -20,6 +20,7 @@ private:
     struct Peer {
         std::unique_ptr<protocol::Lines> lines;
         int seen = 0;                        // last request received
+        bool spectrum = false;               // wants the visualiser levels
     };
 
     void accept();
@@ -30,13 +31,20 @@ private:
     void changed();
     void sendState(Peer &peer);
     void broadcast();
+    void watchSpectrum();
+    bool sendSpectrum();                     // false once nobody wants it
 
     GMainLoop *loop;
     dsp::Params params;
     std::unique_ptr<Engine> engine;
+    std::unique_ptr<dsp::Analyser> analyser;
+    dsp::Levels levels{};
+    uint64_t heard = 0;                      // audio seen so far
+    int64_t heardAt = 0;
+    bool silenceSent = false;
     std::map<int, Peer> peers;
     int nextPeer = 0;
     std::string selected;                    // preset last loaded or saved
     int server = -1;
-    unsigned serverSource = 0, applySource = 0, saveSource = 0;
+    unsigned serverSource = 0, applySource = 0, saveSource = 0, spectrumSource = 0;
 };

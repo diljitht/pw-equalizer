@@ -10,6 +10,7 @@ namespace dracula {
 constexpr unsigned background = 0x282a36, current = 0x44475a, foreground = 0xf8f8f2,
                    comment = 0x6272a4, cyan = 0x8be9fd, green = 0x50fa7b, orange = 0xffb86c,
                    pink = 0xff79c6, purple = 0xbd93f9, red = 0xff5555, yellow = 0xf1fa8c;
+constexpr unsigned spectrum = 0x456a80;      // cyan, dimmed behind the curve
 }
 
 class Canvas {
@@ -39,5 +40,5 @@ private:
 
     int w = 0, h = 0;
     std::vector<Cell> cells;
-    std::string last;
+    std::vector<std::string> last;           // as written, line by line
 };

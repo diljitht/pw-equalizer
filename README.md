@@ -39,20 +39,44 @@ follows it when that changes. Your default device is not touched.
 To start it with your session, have your compositor run `pw-equalizer -d`, or
 `pw-equalizer -t` if you want the tray icon.
 
-    pw-equalizer --preset "Deep Bass"    # load a preset
-    pw-equalizer --toggle                # bypass / enable, handy as a keybind
-
-The terminal interface mirrors the window, in the Dracula colours, and works with
-the keyboard or the mouse. It needs a terminal of at least 80×20.
+The window and the terminal interface are the same screen, in the Dracula
+colours: a live audio visualiser with the equalizer curve over it, and 15
+sliders. They take the same keys and mouse actions. The terminal needs at least
+80×20.
 
 | Action | Keyboard | Mouse |
 |---|---|---|
-| Select a band | Left / Right, Home / End | click its slider |
-| Change a band | Up / Down (0.1 dB), PgUp / PgDn (1 dB), `0` | click or drag, scroll (0.5 dB) |
+| Select a band | Left / Right (`h` / `l`), Home / End | click its slider |
+| Change a band | Up / Down (0.1 dB), PgUp / PgDn (1 dB) | click or drag, scroll (0.5 dB) |
+| Set a band to 0 dB | `0` | click "0 Zero band" |
+| Enable, disable | space | click the check box |
 | Presets | `p`, then arrows and Enter | click the preset box, then a preset |
-| Bypass | space | click the check box |
 | Save, delete a preset | `s`, `x` | click the button |
-| Close, stop the equalizer | `q`, `Q` | click the button |
+| Close | `q`, Esc | click "q Close" |
+
+The tray menu shows whether the equalizer is enabled (click to switch), lists the
+presets, and opens the window.
+
+## Command line
+
+Everything can also be done without an interface. Options are carried out in the
+order given.
+
+    pw-equalizer --status                 # enabled, preset, gains
+    pw-equalizer --enable | --disable | --toggle
+    pw-equalizer --list-presets
+    pw-equalizer --preset "Deep Bass"
+    pw-equalizer --gains 3,3,6,8,9,7,6,6,5,8,4,4,8,10,8
+    pw-equalizer --file my-eq.txt         # 15 gains, or a preset .conf
+    pw-equalizer --band 1k=-2.5 --band 16k=4
+    pw-equalizer --zero 63
+    pw-equalizer --save "My preset"
+    pw-equalizer --delete "My preset"
+    pw-equalizer --quit                   # stop the equalizer
+
+Gains are in dB, from -12 to 12, for 25, 40, 63, 100, 160, 250, 400, 630, 1k,
+1.6k, 2.5k, 4k, 6.3k, 10k and 16k Hz. In a file they may be separated by commas,
+spaces or new lines, and `#` starts a comment.
 
 Most terminals let you hold Shift to select text while a program uses the mouse.
 
@@ -79,3 +103,6 @@ Most terminals let you hold Shift to select text while a program uses the mouse.
 
 GPL-3.0-or-later (see `LICENSE`). The DSP and preset values are ported from
 libjamesdsp by James Fung and JDSP4Linux by ThePBone.
+
+The icon includes the [PipeWire logo](https://commons.wikimedia.org/wiki/File:PipeWire_logo.svg)
+by Jakub Steiner (CC0). This project is not part of or endorsed by PipeWire.

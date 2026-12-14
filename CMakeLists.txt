@@ -26,7 +26,7 @@ add_library(dsp STATIC src/dsp.cpp)
 target_link_libraries(dsp PUBLIC PkgConfig::FFTW)
 
 add_executable(pw-equalizer
-    src/main.cpp src/daemon.cpp src/client.cpp src/protocol.cpp src/config.cpp
+    src/main.cpp src/cli.cpp src/daemon.cpp src/client.cpp src/protocol.cpp src/config.cpp
     src/engine.cpp src/window.cpp src/tray.cpp src/tui.cpp src/canvas.cpp)
 target_link_libraries(pw-equalizer PRIVATE dsp PkgConfig::PIPEWIRE PkgConfig::CURSES
     PkgConfig::GTK ${INDICATOR})

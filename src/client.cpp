@@ -119,6 +119,13 @@ void Client::loadPreset(const std::string &name) { request("preset", named(name)
 void Client::savePreset(const std::string &name) { request("save", named(name)); }
 void Client::deletePreset(const std::string &name) { request("delete", named(name)); }
 void Client::toggle() { request("toggle"); }
+void Client::watchSpectrum(bool on)
+{
+    levels = {};
+    const protocol::Object message = protocol::object();
+    json_object_set_boolean_member(message.get(), "on", on);
+    request("spectrum", message);
+}
 void Client::raise() { request("raise"); }
 void Client::quitDaemon()
 {
@@ -130,7 +137,15 @@ void Client::quitDaemon()
 void Client::read(const std::string &line)
 {
     const protocol::Object m = protocol::parse(line);
-    if (json_object_has_member(m.get(), "error")) {
+    if (json_object_has_member(m.get(), "spectrum")) {
+        JsonArray *bars = json_object_get_array_member(m.get(), "spectrum");
+        if (bars && json_array_get_length(bars) == dsp::kBars) {
+            for (int i = 0; i < dsp::kBars; i++)
+                levels[i] = json_array_get_int_element(bars, i) / 100.0f;
+            if (onSpectrum)
+                onSpectrum();
+        }
+    } else if (json_object_has_member(m.get(), "error")) {
         error = protocol::text(m, "error");
         if (onError)
             onError(error);

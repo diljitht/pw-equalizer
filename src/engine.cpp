@@ -28,6 +28,9 @@ struct Engine::Impl {
     std::set<uint32_t> jamesdspNodes;
 
     dsp::Processor processor;
+    // what was last played, for the visualiser; written by the audio thread
+    std::array<std::atomic<float>, dsp::kWindow> ring{};
+    std::atomic<uint64_t> written{0};
 
     void rebuild() { processor.publish(dsp::design(params, rate)); }
 
@@ -139,8 +142,14 @@ void onPlaybackProcess(void *data)
             frames = std::min({frames, uint32_t(size / sizeof(float)),
                                uint32_t(t.maxsize / sizeof(float))});
         }
-        if (frames)
+        if (frames) {
             d->processor.process(src, dst, frames);
+            uint64_t at = d->written.load(std::memory_order_relaxed);
+            for (uint32_t n = 0; n < frames; n++, at++)
+                d->ring[at % dsp::kWindow].store((dst[0][n] + dst[1][n]) / 2,
+                                                 std::memory_order_relaxed);
+            d->written.store(at, std::memory_order_release);
+        }
         for (int i = 0; i < 2; i++) {
             spa_chunk *chunk = out->buffer->datas[i].chunk;
             chunk->offset = 0;
@@ -293,6 +302,14 @@ void Engine::apply(const dsp::Params &params)
     d->params = params;
     d->rebuild();
     pw_thread_loop_unlock(d->loop);
+}
+
+uint64_t Engine::recent(std::array<float, dsp::kWindow> &samples) const
+{
+    const uint64_t end = d->written.load(std::memory_order_acquire);
+    for (int i = 0; i < dsp::kWindow; i++)
+        samples[i] = d->ring[(end + i) % dsp::kWindow].load(std::memory_order_relaxed);
+    return end;
 }
 
 Engine::State Engine::state() const

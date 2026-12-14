@@ -311,4 +311,53 @@ void Processor::process(const float *const in[2], float *const out[2], size_t fr
     }
 }
 
+struct Analyser::Impl {
+    float *in = fftwf_alloc_real(kWindow);
+    fftwf_complex *out = fftwf_alloc_complex(kWindow / 2 + 1);
+    fftwf_plan plan = fftwf_plan_dft_r2c_1d(kWindow, in, out, FFTW_ESTIMATE);
+    std::array<float, kWindow> hann{};
+};
+
+Analyser::Analyser() : d(std::make_unique<Impl>())
+{
+    for (int i = 0; i < kWindow; i++)
+        d->hann[i] = float(0.5 - 0.5 * std::cos(2 * std::acos(-1.0) * i / kWindow));
+}
+
+Analyser::~Analyser()
+{
+    fftwf_destroy_plan(d->plan);
+    fftwf_free(d->in);
+    fftwf_free(d->out);
+}
+
+void Analyser::analyse(const std::array<float, kWindow> &samples, double sampleRate, Levels &out)
+{
+    for (int i = 0; i < kWindow; i++)
+        d->in[i] = samples[i] * d->hann[i];
+    fftwf_execute(d->plan);
+    const int top = kWindow / 2;
+    // magnitude as the amplitude of a sine that would produce it
+    auto magnitude = [&](int k) {
+        return std::hypot(d->out[k][0], d->out[k][1]) * 4.0 / kWindow;
+    };
+    for (int bar = 0; bar < kBars; bar++) {
+        auto edge = [&](int i) { return 20 * std::pow(1000.0, i / double(kBars)); };
+        const double lo = edge(bar) * kWindow / sampleRate, hi = edge(bar + 1) * kWindow / sampleRate;
+        double peak = 0;
+        if (std::floor(hi) > std::floor(lo)) {
+            for (int k = int(lo) + 1; k <= int(hi) && k <= top; k++)
+                peak = std::max(peak, magnitude(k));
+        } else {                             // bars narrower than an FFT bin
+            const double at = std::min((lo + hi) / 2, double(top - 1));
+            const int k = int(at);
+            peak = magnitude(k) + (at - k) * (magnitude(k + 1) - magnitude(k));
+        }
+        // +3 dB per octave, so that music looks level across the spectrum
+        const double tilt = 3 * std::log2(std::sqrt(edge(bar) * edge(bar + 1)) / 1000);
+        const double db = 20 * std::log10(peak + 1e-12) + tilt;
+        out[bar] = float(std::clamp((db + 66) / 60, 0.0, 1.0));
+    }
+}
+
 } // namespace dsp

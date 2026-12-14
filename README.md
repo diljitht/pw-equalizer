@@ -90,8 +90,14 @@ follows it when that changes. Your default device is not touched. Run only one
 system-wide equalizer at a time, or the audio is equalized twice. If PipeWire is
 restarted, the equalizer reconnects by itself.
 
-To start it with your session, have your compositor run `pw-equalizer -d`, or
-`pw-equalizer -t` if you want the tray icon.
+To start it with your session, either enable the systemd user service:
+
+    pw-equalizer --quit                        # if it is running already
+    systemctl --user enable --now pw-equalizer
+
+or have your compositor run `pw-equalizer -d`. For the tray icon, have the
+compositor run `pw-equalizer -t`; this works alongside the service, as the
+interfaces start the equalizer through systemd when the service is enabled.
 
 The window and the terminal interface are the same screen, in the Dracula
 colours: a live audio visualiser with the equalizer curve over it, and 15

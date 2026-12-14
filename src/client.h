@@ -50,6 +50,7 @@ public:
     void quitDaemon();
 
 private:
+    bool connectSoon();                      // waits for a daemon just started
     void request(const char *command, const protocol::Object &message = protocol::object());
     void read(const std::string &line);
     void syncSpectrum();

@@ -20,7 +20,8 @@ sha256sums=('a4d8f81ee89b3c52d566a9b13a7af43d5b7bb066df653de0fb19c17b55c33a3a')
 build() {
     cmake -S "$pkgname" -B build -G Ninja \
         -DCMAKE_BUILD_TYPE=None \
-        -DCMAKE_INSTALL_PREFIX=/usr
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DPWEQ_SYSTEMD_USER_DIR=lib/systemd/user
     cmake --build build
 }
 

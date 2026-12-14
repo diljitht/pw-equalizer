@@ -75,7 +75,7 @@ static bool lock(const char *name)
 static int runDaemon(const Engine::Options &options)
 {
     if (!lock("daemon.lock"))
-        return fail("the daemon is already running");
+        return fail("the daemon is already running"), 3; // see the systemd service
 
     GMainLoop *loop = g_main_loop_new(nullptr, FALSE);
     int status = 0;

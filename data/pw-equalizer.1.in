@@ -108,6 +108,16 @@ List the shortcuts.
 .TP
 .BR q ", " Esc
 Close. The equalizer keeps running.
+.SH SERVICE
+To start the equalizer with your session, enable the systemd user service,
+after stopping any equalizer already running with
+.BR \-\-quit :
+.PP
+.RS
+systemctl \-\-user enable \-\-now pw\-equalizer
+.RE
+.PP
+While it is enabled, the interfaces start the equalizer through it.
 .SH FILES
 .TP
 .I ~/.config/pw\-equalizer/equalizer.conf

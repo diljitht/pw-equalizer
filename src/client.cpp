@@ -33,9 +33,39 @@ bool Client::connect(int timeoutMs)
     return true;
 }
 
+// Starts the daemon through systemd, if the user has enabled the service: then
+// there is one daemon, whichever of the two asks for it first.
+static bool startService()
+{
+    auto run = [](const char *verb) {
+        const char *argv[] = {"systemctl", "--user", "--quiet", verb, "pw-equalizer.service",
+                              nullptr};
+        int status = 0;
+        return g_spawn_sync(nullptr, const_cast<char **>(argv), nullptr,
+                            GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL
+                                        | G_SPAWN_STDERR_TO_DEV_NULL),
+                            nullptr, nullptr, nullptr, nullptr, &status, nullptr)
+               && g_spawn_check_wait_status(status, nullptr);
+    };
+    return run("is-enabled") && run("start");
+}
+
+bool Client::connectSoon()
+{
+    for (int i = 0; i < 100; i++) {
+        g_usleep(50000);
+        if (connect())
+            return true;
+    }
+    return false;
+}
+
 bool Client::start(const std::vector<std::string> &daemonArgs)
 {
     if (connect())
+        return true;
+    // the service takes no arguments
+    if (daemonArgs.empty() && startService() && connectSoon())
         return true;
     char *self = g_file_read_link("/proc/self/exe", nullptr);
     if (!self)
@@ -53,14 +83,7 @@ bool Client::start(const std::vector<std::string> &daemonArgs)
         GSpawnFlags(G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_STDERR_TO_DEV_NULL),
         [](gpointer) { setsid(); },          // survive the terminal that started it
         nullptr, nullptr, nullptr);
-    if (!spawned)
-        return false;
-    for (int i = 0; i < 100; i++) {
-        g_usleep(50000);
-        if (connect())
-            return true;
-    }
-    return false;
+    return spawned && connectSoon();
 }
 
 std::string Client::wait(int timeoutMs)

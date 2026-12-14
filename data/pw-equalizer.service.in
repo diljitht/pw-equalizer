@@ -1,0 +1,15 @@
+[Unit]
+Description=PipeWire Equalizer
+Documentation=man:pw-equalizer(1)
+Wants=pipewire.service
+After=pipewire.service wireplumber.service
+
+[Service]
+ExecStart=@PWEQ_BINARY@ --daemon --foreground
+Restart=on-failure
+RestartSec=2
+# 3: a daemon is running already, so trying again cannot help
+RestartPreventExitStatus=3
+
+[Install]
+WantedBy=default.target

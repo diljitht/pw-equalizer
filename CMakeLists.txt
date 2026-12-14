@@ -53,6 +53,16 @@ add_test(NAME dsp COMMAND test_dsp)
 
 install(TARGETS pw-equalizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
+# A systemd user service, naming the program where it is being installed to
+set(PWEQ_SYSTEMD_USER_DIR share/systemd/user CACHE STRING
+    "Where the systemd user service goes, under the prefix")
+install(CODE "
+    set(PWEQ_BINARY \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/pw-equalizer\")
+    configure_file(\"${CMAKE_CURRENT_SOURCE_DIR}/data/pw-equalizer.service.in\"
+        \"${CMAKE_CURRENT_BINARY_DIR}/pw-equalizer.service\" @ONLY)")
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/pw-equalizer.service
+    DESTINATION ${PWEQ_SYSTEMD_USER_DIR})
+
 # The man page and shell completions, which only offer what was built
 if(PWEQ_GUI)
     set(BASH_GUI "-w --window -t --tray ")

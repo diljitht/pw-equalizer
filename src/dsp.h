@@ -10,6 +10,10 @@
 
 namespace dsp {
 
+// The limiter always runs with these, keeping boosted audio from clipping.
+constexpr double kLimiterThreshold = -0.09; // dBFS
+constexpr double kLimiterRelease = 60;      // ms
+
 constexpr int kBands = 15;
 constexpr std::array<double, kBands> kFreqs = {25,   40,   63,   100,  160,  250,   400,  630,
                                                1000, 1600, 2500, 4000, 6300, 10000, 16000};
@@ -21,9 +25,6 @@ constexpr int kBins = kPart + 1;
 struct Params {
     bool master = true;                      // off: untouched passthrough
     std::array<double, kBands> gains{};      // dB
-    double limThreshold = -0.09;             // dBFS
-    double limRelease = 60;                  // ms
-    double postGain = 0;                     // dB
 };
 
 // Interpolated (PCHIP) EQ target curve, exactly as JamesDSP builds it.
@@ -45,7 +46,7 @@ struct Coeffs {
     // minimum phase FIR: direct-form head plus spectra of the remaining partitions
     std::array<float, kPart> head{};
     std::vector<std::complex<float>> tail;   // (kParts - 1) * kBins
-    float postGain = 1, threshold = 1, release = 0;
+    float threshold = 1, release = 0;       // limiter
 };
 
 std::unique_ptr<Coeffs> design(const Params &params, double sampleRate);

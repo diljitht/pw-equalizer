@@ -110,7 +110,6 @@ private:
     void drawDialog();
     void drawTooSmall();
     bool tooSmall() const { return COLS < kMinColumns || LINES < kMinLines; }
-    std::vector<Item> controls();
     std::vector<Item> footer();
     int flow(const std::vector<Item> &items, int y, bool paint);
     int place(int y, int x, const Text &text, Style style,
@@ -125,7 +124,6 @@ private:
     void openPresets();
     void saveName();
     void confirmDelete(bool yes);
-    void nudge(double dsp::Params::*field, double value, double step, double lo, double hi);
 
     Client &client;
     GMainLoop *loop;
@@ -214,20 +212,16 @@ void Tui::draw(bool force)
     }
     drawHeader();
 
-    // From the bottom: status bar and controls take what they need ...
+    // From the bottom: the action bar takes what it needs ...
     const auto bottom = footer();
-    const auto options = controls();
     const int footerHeight = flow(bottom, 0, false);
-    const int optionsHeight = flow(options, 0, false);
     const int footerTop = LINES - footerHeight;
-    const int optionsTop = footerTop - optionsHeight;
     canvas.fill(footerTop, 0, footerHeight, COLS, {col::foreground, col::current});
     flow(bottom, footerTop, true);
-    flow(options, optionsTop, true);
 
     // ... the curve and the sliders share the rest.
     const int top = 2;
-    const int room = optionsTop - top - 1;
+    const int room = footerTop - top - 1;
     // an odd height keeps the grid lines evenly spaced
     const int curve = (std::clamp((room - 3) * 2 / 5, 5, 11) - 1) | 1;
     drawCurve(top, curve);
@@ -265,12 +259,15 @@ void Tui::drawHeader()
     auto toggle = press(' ');
     int x = place(0, 1, on ? U"[✓]" : U"[ ]",
                   {on ? col::green : col::red, col::background, true}, toggle);
-    place(0, x, on ? U" Enabled" : U" Bypassed", {on ? col::foreground : col::red}, toggle);
+    x = place(0, x, on ? U" Enabled" : U" Bypassed", {on ? col::foreground : col::red}, toggle);
+    // the everyday status sits beside it; warnings have room in the bottom bar
+    if (!s.status.starts_with("Error") && !s.status.starts_with("JamesDSP"))
+        place(0, x + 2, wide(s.status), {col::green});
 
     const Client::Preset *selected = client.preset(s.preset);
     const bool own = selected && selected->own;
     const Text current = s.preset.empty() ? Text(U"Custom") : wide(s.preset);
-    const int room = std::clamp(COLS - 52, 8, 18);
+    const int room = std::clamp(COLS - 66, 8, 18);
     const Text combo = U" " + fit(current, room) + U" ▾ ";
     const int width = 7 + length(combo) + 1 + 11 + 1 + 7;
     x = place(0, COLS - width - 1, U"Preset ", {col::comment});
@@ -375,49 +372,20 @@ void Tui::drawSliders(int top, int height)
     }
 }
 
-// Post gain and limiter settings, below the sliders
-std::vector<Tui::Item> Tui::controls()
-{
-    const dsp::Params p = client.state().params;
-    const Style box{col::foreground, col::current}, text{col::comment};
-    std::vector<Item> items;
-    // a spin box: "-" and "+" around the value, which also takes the wheel
-    auto spin = [&](const Text &label, const Text &value, int down, int up) {
-        auto wheel = [this, down, up](Press pr) {
-            if (mode != Mode::Main)
-                return;
-            if (pr == Press::WheelUp)
-                mainKey(up);
-            else if (pr == Press::WheelDown)
-                mainKey(down);
-        };
-        if (!label.empty())
-            items.push_back({label, text, wheel, 2});
-        const Style button{col::cyan, col::current, true};
-        items.push_back({U" - ", button, press(down)});
-        items.push_back({value, box, wheel, 0});
-        items.push_back({U" + ", button, press(up), 0});
-    };
-    spin(U"Post gain", decimal(p.postGain) + U" dB", 'g', 'G');
-    spin(U"Limiter", decimal(std::min(p.limThreshold, -0.1)) + U" dB", 't', 'T');
-    spin(U"", number(p.limRelease, 0) + U" ms", 'r', 'R');
-    return items;
-}
-
-// The status bar, with the actions that have no widget of their own
+// The bottom bar: messages, and the actions that have no widget of their own
 std::vector<Tui::Item> Tui::footer()
 {
     const Style key{col::yellow, col::current};
     std::vector<Item> items;
-    // Errors and messages take the status's place, never the buttons'.
+    // Errors and messages get a line of their own above the actions.
     const std::string &status = client.state().status;
     const bool warning = status.starts_with("Error") || status.starts_with("JamesDSP");
-    const bool quiet = message.empty() && !warning;
-    Text shown = wide(message.empty() ? status : message);
+    Text shown = wide(!message.empty() ? message : warning ? status : std::string());
     if (length(shown) > COLS - 2)
         shown.resize(COLS - 2);
-    items.push_back({shown, {quiet ? col::green : col::orange, col::current, !quiet}, {}});
-    items.push_back({U"[0 Zero band]", key, press('0'), 3});
+    if (!shown.empty())
+        items.push_back({shown, {col::orange, col::current, true}, {}});
+    items.push_back({U"[0 Zero band]", key, press('0'), 3, !shown.empty()});
     items.push_back({U"[q Close]", key, press('q')});
     items.push_back({U"[Q Stop]", {col::red, col::current}, press('Q')});
     items.push_back({U"←→ band  ↑↓ gain", {col::comment, col::current}, {}, 2});
@@ -587,11 +555,6 @@ void Tui::saveName()
     mode = Mode::Main;
 }
 
-void Tui::nudge(double dsp::Params::*field, double value, double step, double lo, double hi)
-{
-    client.change([&](dsp::Params &p) { p.*field = std::clamp(tenth(value + step), lo, hi); });
-}
-
 void Tui::mainKey(int code)
 {
     const dsp::Params p = client.state().params;
@@ -606,12 +569,6 @@ void Tui::mainKey(int code)
     case KEY_NPAGE: case 'J': setGain(band, p.gains[band] - 1); break;
     case '0': setGain(band, 0); break;
     case ' ': client.toggle(); break;
-    case 'g': nudge(&dsp::Params::postGain, p.postGain, -0.5, -15, 15); break;
-    case 'G': nudge(&dsp::Params::postGain, p.postGain, 0.5, -15, 15); break;
-    case 't': nudge(&dsp::Params::limThreshold, std::min(p.limThreshold, -0.1), -0.5, -60, -0.1); break;
-    case 'T': nudge(&dsp::Params::limThreshold, std::min(p.limThreshold, -0.1), 0.5, -60, -0.1); break;
-    case 'r': nudge(&dsp::Params::limRelease, p.limRelease, -5, 1.5, 500); break;
-    case 'R': nudge(&dsp::Params::limRelease, p.limRelease, 5, 1.5, 500); break;
     case 'p': openPresets(); break;
     case 's':
         mode = Mode::Name;

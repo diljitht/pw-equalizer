@@ -61,12 +61,6 @@ Object toJson(const dsp::Params &p, const dsp::Params *b)
     JsonObject *j = o.get();
     if (!b || b->master != p.master)
         json_object_set_boolean_member(j, "master", p.master);
-    if (!b || b->limThreshold != p.limThreshold)
-        json_object_set_double_member(j, "limThreshold", p.limThreshold);
-    if (!b || b->limRelease != p.limRelease)
-        json_object_set_double_member(j, "limRelease", p.limRelease);
-    if (!b || b->postGain != p.postGain)
-        json_object_set_double_member(j, "postGain", p.postGain);
     if (!b || b->gains != p.gains) {
         JsonArray *gains = json_array_new();
         for (double g : p.gains)
@@ -79,15 +73,8 @@ Object toJson(const dsp::Params &p, const dsp::Params *b)
 void apply(JsonObject *j, dsp::Params &p)
 {
     auto has = [j](const char *key) { return json_object_has_member(j, key); };
-    auto real = [j](const char *key) { return json_object_get_double_member(j, key); };
     if (has("master"))
         p.master = json_object_get_boolean_member(j, "master");
-    if (has("limThreshold"))
-        p.limThreshold = real("limThreshold");
-    if (has("limRelease"))
-        p.limRelease = real("limRelease");
-    if (has("postGain"))
-        p.postGain = real("postGain");
     if (has("gains")) {
         JsonArray *gains = json_object_get_array_member(j, "gains");
         if (gains && json_array_get_length(gains) == dsp::kBands)

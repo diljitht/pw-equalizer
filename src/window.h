@@ -35,5 +35,5 @@ private:
     GtkWidget *values[dsp::kBands] = {};
     bool held[dsp::kBands] = {};             // slider being dragged
     GtkWidget *master = nullptr;
-    GtkWidget *postGain = nullptr, *threshold = nullptr, *release = nullptr, *status = nullptr;
+    GtkWidget *status = nullptr;
 };

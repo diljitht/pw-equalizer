@@ -48,6 +48,10 @@ void Window::build()
     GtkWidget *top = row();
     master = gtk_check_button_new_with_mnemonic("_Enabled");
     start(top, master);
+    status = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(status), 0);
+    gtk_label_set_ellipsize(GTK_LABEL(status), PANGO_ELLIPSIZE_END);
+    gtk_box_pack_start(GTK_BOX(top), status, TRUE, TRUE, 8);
     removeButton = gtk_button_new_with_mnemonic("_Delete");
     end(top, removeButton);
     GtkWidget *saveButton = gtk_button_new_with_mnemonic("_Save as…");
@@ -104,30 +108,6 @@ void Window::build()
         g_signal_connect(sliders[i], "button-release-event", G_CALLBACK(holding), this);
     }
 
-    GtkWidget *options = row();
-    auto spin = [](double lo, double hi) {
-        GtkWidget *s = gtk_spin_button_new_with_range(lo, hi, 0.5);
-        gtk_spin_button_set_digits(GTK_SPIN_BUTTON(s), 1);
-        gtk_entry_set_width_chars(GTK_ENTRY(s), 5);
-        return s;
-    };
-    postGain = spin(-15, 15);
-    threshold = spin(-60, -0.1);
-    release = spin(1.5, 500);
-    end(options, gtk_label_new("ms"));
-    end(options, release);
-    end(options, gtk_label_new("dB"));
-    end(options, threshold);
-    end(options, gtk_label_new("Limiter"));
-    end(options, gtk_label_new("dB "));
-    end(options, postGain);
-    end(options, gtk_label_new("Post gain"));
-
-    status = gtk_label_new("");
-    gtk_label_set_xalign(GTK_LABEL(status), 0);
-    gtk_label_set_ellipsize(GTK_LABEL(status), PANGO_ELLIPSIZE_END);
-    gtk_box_pack_start(GTK_BOX(layout), status, FALSE, FALSE, 0);
-
     g_signal_connect(presets, "changed", G_CALLBACK(+[](GtkComboBox *box, gpointer self) {
                          auto *w = static_cast<Window *>(self);
                          char *name = gtk_combo_box_text_get_active_text(GTK_COMBO_BOX_TEXT(box));
@@ -145,29 +125,16 @@ void Window::build()
                      }),
                      this);
 
-    // Each control edits only its own setting.
-    auto changed = +[](GtkWidget *source, gpointer self) {
-        auto *w = static_cast<Window *>(self);
-        if (w->updating)
-            return;
-        w->client.change([w, source](dsp::Params &p) {
-            auto checked = [](GtkWidget *b) {
-                return bool(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b)));
-            };
-            auto value = [](GtkWidget *s) {
-                return std::round(gtk_spin_button_get_value(GTK_SPIN_BUTTON(s)) * 10) / 10;
-            };
-            if (source == w->master) p.master = checked(source);
-            else if (source == w->postGain) p.postGain = value(source);
-            else if (source == w->threshold) p.limThreshold = value(source);
-            else if (source == w->release) p.limRelease = value(source);
-        });
-        w->refresh();
-    };
-    g_signal_connect(master, "toggled", G_CALLBACK(changed), this);
-    g_signal_connect(postGain, "value-changed", G_CALLBACK(changed), this);
-    g_signal_connect(threshold, "value-changed", G_CALLBACK(changed), this);
-    g_signal_connect(release, "value-changed", G_CALLBACK(changed), this);
+    g_signal_connect(master, "toggled",
+                     G_CALLBACK(+[](GtkToggleButton *button, gpointer self) {
+                         auto *w = static_cast<Window *>(self);
+                         if (w->updating)
+                             return;
+                         const bool on = gtk_toggle_button_get_active(button);
+                         w->client.change([on](dsp::Params &p) { p.master = on; });
+                         w->refresh();
+                     }),
+                     this);
 
     // Ctrl+W and Ctrl+Q close the window
     g_signal_connect(widget, "key-press-event",
@@ -268,18 +235,8 @@ void Window::refresh()
         gtk_label_set_text(GTK_LABEL(values[i]), decimal(p.gains[i]).c_str());
     }
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(master), p.master);
-    // only touch a spin button whose value changed, so typing is not disturbed
-    auto show = [](GtkWidget *spin, double v) {
-        double lo = 0, hi = 0;
-        gtk_spin_button_get_range(GTK_SPIN_BUTTON(spin), &lo, &hi);
-        v = std::clamp(v, lo, hi);
-        if (std::fabs(gtk_spin_button_get_value(GTK_SPIN_BUTTON(spin)) - v) > 0.05)
-            gtk_spin_button_set_value(GTK_SPIN_BUTTON(spin), v);
-    };
-    show(postGain, p.postGain);
-    show(threshold, p.limThreshold);
-    show(release, p.limRelease);
     gtk_label_set_text(GTK_LABEL(status), state.status.c_str());
+    gtk_widget_set_tooltip_text(status, state.status.c_str()); // long warnings are cut off
     gtk_widget_queue_draw(curve);
     updating = false;
 }

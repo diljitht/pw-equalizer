@@ -130,9 +130,8 @@ std::unique_ptr<Coeffs> design(const Params &p, double fs)
 {
     auto c = std::make_unique<Coeffs>();
     c->master = p.master;
-    c->postGain = float(std::pow(10.0, std::clamp(p.postGain, -15.0, 15.0) / 20));
-    c->threshold = float(std::pow(10.0, std::min(p.limThreshold, -0.09) / 20));
-    c->release = float(std::exp(-1000.0 / (std::max(p.limRelease, 1.5) * std::round(fs))));
+    c->threshold = float(std::pow(10.0, kLimiterThreshold / 20));
+    c->release = float(std::exp(-1000.0 / (kLimiterRelease * std::round(fs))));
 
     const std::vector<float> ir = minimumPhaseFir(Curve(p.gains), fs);
     std::copy_n(ir.begin(), kPart, c->head.begin());
@@ -290,8 +289,8 @@ void Processor::process(const float *const in[2], float *const out[2], size_t fr
             }
 
             if (c.master) {
-                // Post gain and stereo-linked limiter
-                const float l = y[0] * c.postGain, r = y[1] * c.postGain;
+                // Stereo-linked limiter
+                const float l = y[0], r = y[1];
                 const float peak = std::max({std::fabs(l), std::fabs(r), c.threshold});
                 envelope = peak > envelope ? peak : peak + c.release * (envelope - peak);
                 const float gr = c.threshold / envelope;

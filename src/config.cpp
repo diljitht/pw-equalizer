@@ -57,12 +57,7 @@ bool load(const std::string &path, dsp::Params &p)
         if (value.size() > 1 && value.front() == '"' && value.back() == '"')
             value = value.substr(1, value.size() - 2);
 
-        double n = 0;
-        const bool ok = parse(value, n);
         if (key == "master_enable") p.master = value == "true";
-        else if (key == "master_limthreshold" && ok) p.limThreshold = n;
-        else if (key == "master_limrelease" && ok) p.limRelease = n;
-        else if (key == "master_postgain" && ok) p.postGain = n;
         else if (key == "tone_eq") {
             // 15 frequencies followed by 15 gains
             std::vector<std::string> fields;
@@ -104,9 +99,9 @@ bool save(const std::string &path, const dsp::Params &p)
     eq.pop_back();
 
     const std::string text = "master_enable=" + flag(p.master)
-                             + "\nmaster_limrelease=" + format(p.limRelease)
-                             + "\nmaster_limthreshold=" + format(p.limThreshold)
-                             + "\nmaster_postgain=" + format(p.postGain)
+                             + "\nmaster_limrelease=" + format(dsp::kLimiterRelease)
+                             + "\nmaster_limthreshold=" + format(dsp::kLimiterThreshold)
+                             + "\nmaster_postgain=0"
                              + "\ntone_enable=true"
                              + "\ntone_eq=" + eq
                              + "\ntone_filtertype=0\ntone_interpolation=0\n";

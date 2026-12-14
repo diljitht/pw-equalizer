@@ -51,7 +51,6 @@ the keyboard or the mouse. It needs a terminal of at least 80×20.
 | Change a band | Up / Down (0.1 dB), PgUp / PgDn (1 dB), `0` | click or drag, scroll (0.5 dB) |
 | Presets | `p`, then arrows and Enter | click the preset box, then a preset |
 | Bypass | space | click the check box |
-| Post gain, limiter, release | `g`/`G`, `t`/`T`, `r`/`R` | click `-` / `+`, or scroll |
 | Save, delete a preset | `s`, `x` | click the button |
 | Close, stop the equalizer | `q`, `Q` | click the button |
 
@@ -63,12 +62,13 @@ Most terminals let you hold Shift to select text while a program uses the mouse.
   `~/.config/jamesdsp/audio.conf`. JamesDSP's files are never written.
 * Current settings: `~/.config/pw-equalizer/equalizer.conf`.
 * Your presets: `~/.config/pw-equalizer/presets/*.conf`, in JamesDSP's format.
-  Presets in `~/.config/jamesdsp/presets` are listed too. Only their equalizer,
-  limiter and post gain settings are read.
+  Presets in `~/.config/jamesdsp/presets` are listed too. Only their equalizer
+  settings are read.
 
 ## Differences from JamesDSP
 
-* Equalizer, limiter and post gain only.
+* Equalizer only, with a limiter that always runs to prevent clipping. There
+  are no post gain or limiter settings.
 * No IIR filter modes or Akima interpolation. JamesDSP's settings for them are
   ignored.
 * No per-device preset rules, and no per-application exclusion list.

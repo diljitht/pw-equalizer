@@ -160,7 +160,6 @@ std::string Daemon::loadPreset(const std::string &name)
 {
     if (const BuiltinPreset *p = builtin(name)) {
         params.gains = p->gains;             // only the band gains, as in JamesDSP
-        params.eq = true;
         selected = p->name;
         changed();
         return {};

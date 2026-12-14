@@ -2,7 +2,7 @@
 
 A standalone 15-band equalizer for PipeWire, built from the equalizer in
 [JamesDSP](https://github.com/Audio4Linux/JDSP4Linux): same built-in presets,
-same filters (minimum phase FIR or IIR 4th to 12th order), same limiter.
+same default filter (minimum phase FIR with PCHIP interpolation), same limiter.
 
 ## Install
 
@@ -50,8 +50,7 @@ the keyboard or the mouse. It needs a terminal of at least 80×20.
 | Select a band | Left / Right, Home / End | click its slider |
 | Change a band | Up / Down (0.1 dB), PgUp / PgDn (1 dB), `0` | click or drag, scroll (0.5 dB) |
 | Presets | `p`, then arrows and Enter | click the preset box, then a preset |
-| Bypass, equalizer on/off | space, `e` | click the check boxes |
-| Filter type, curve | `f`, `i` | click (right click goes back) |
+| Bypass | space | click the check box |
 | Post gain, limiter, release | `g`/`G`, `t`/`T`, `r`/`R` | click `-` / `+`, or scroll |
 | Save, delete a preset | `s`, `x` | click the button |
 | Close, stop the equalizer | `q`, `Q` | click the button |
@@ -70,9 +69,9 @@ Most terminals let you hold Shift to select text while a program uses the mouse.
 ## Differences from JamesDSP
 
 * Equalizer, limiter and post gain only.
+* No IIR filter modes or Akima interpolation. JamesDSP's settings for them are
+  ignored.
 * No per-device preset rules, and no per-application exclusion list.
-* With Akima interpolation above 48 kHz sample rate, the curve stays flat past
-  24 kHz instead of being extrapolated.
 * Because it is a PipeWire "smart filter", programs that record the default
   output's monitor hear the audio before equalization.
 

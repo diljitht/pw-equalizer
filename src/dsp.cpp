@@ -12,7 +12,7 @@ namespace dsp {
 
 // ---------------------------------------------------------------- target curve
 
-Curve::Curve(const std::array<double, kBands> &gains, int interpolation)
+Curve::Curve(const std::array<double, kBands> &gains)
 {
     x[0] = 0;
     for (int i = 0; i < kBands; i++) {
@@ -25,35 +25,17 @@ Curve::Curve(const std::array<double, kBands> &gains, int interpolation)
 
     auto slope = [&](int i) { return (y[i + 1] - y[i]) / (x[i + 1] - x[i]); };
 
-    if (interpolation == 0) {
-        s[0] = slope(0);
-        for (int k = 1; k < N - 1; k++) {
-            const double h0 = x[k] - x[k - 1], h1 = x[k + 1] - x[k];
-            const double d0 = slope(k - 1), d1 = slope(k);
-            const double w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
-            if (d0 * d1 <= 0)
-                s[k] = 0;
-            else
-                s[k] = (w1 + w2) / (w1 / d0 + w2 / d1);
-        }
-        s[N - 1] = slope(N - 2);
-        return;
+    s[0] = slope(0);
+    for (int k = 1; k < N - 1; k++) {
+        const double h0 = x[k] - x[k - 1], h1 = x[k + 1] - x[k];
+        const double d0 = slope(k - 1), d1 = slope(k);
+        const double w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+        if (d0 * d1 <= 0)
+            s[k] = 0;
+        else
+            s[k] = (w1 + w2) / (w1 / d0 + w2 / d1);
     }
-
-    // Modified Akima with quadratically extrapolated end slopes
-    std::array<double, N + 3> m{};           // m[i + 2] is the slope of segment i
-    for (int i = 0; i < N - 1; i++)
-        m[i + 2] = slope(i);
-    m[1] = 2 * m[2] - m[3];
-    m[0] = 2 * m[1] - m[2];
-    m[N + 1] = 2 * m[N] - m[N - 1];
-    m[N + 2] = 2 * m[N + 1] - m[N];
-    for (int i = 0; i < N; i++) {
-        const double mm2 = m[i], mm1 = m[i + 1], mi = m[i + 2], mp1 = m[i + 3];
-        const double w1 = std::fabs(mp1 - mi) + std::fabs(mp1 + mi) * 0.5;
-        const double w2 = std::fabs(mm1 - mm2) + std::fabs(mm1 + mm2) * 0.5;
-        s[i] = (w1 + w2) < DBL_EPSILON ? 0 : (w1 * mm1 + w2 * mi) / (w1 + w2);
-    }
+    s[N - 1] = slope(N - 2);
 }
 
 double Curve::at(double f) const
@@ -144,55 +126,15 @@ std::vector<float> minimumPhaseFir(const Curve &curve, double fs)
     return ir;
 }
 
-// High shelf of order 2L, one state variable section per pole pair
-static void shelf(double fs, double fc, int order, double gain, Coeffs &c)
-{
-    if (std::fabs(gain) < 8 * DBL_EPSILON)
-        return;
-    const double dw = M_PI * (fc / fs - 0.5);
-    const double gb = std::pow(10.0, M_SQRT1_2 * gain / 20);
-    const double g = std::pow(10.0, gain / 20);
-    const double gr = (g * g - gb * gb) / (gb * gb - 1);
-    const double ratOrd = std::pow(gr, 1.0 / order);
-    const double nt = std::tan(dw), nt2 = nt * nt;
-    const double st = std::sin(dw), ct = std::cos(dw);
-    const double ratRo = std::pow(gr, 1.0 / (2 * order));
-    const double g1 = std::pow(g, 1.0 / order), g2 = std::pow(g, 2.0 / order);
-    for (int i = 0; i < order / 2; i++) {
-        const double si = std::sin((2 * i + 1) * M_PI / (2.0 * order));
-        const double den = nt2 + ratOrd - 2 * ratRo * nt * si;
-        c.sections[c.nSections++] = {
-            float(2 - 2 * (nt2 - ratOrd) / den),
-            float((ratRo * ct) / (ratRo * ct - si * st)),
-            float((ratOrd + g2 * nt2 - 2 * g1 * ratRo * nt * si) / den),
-            float((ratRo * ct - g1 * si * st) / (ratRo * ct - si * st)),
-        };
-    }
-}
-
 std::unique_ptr<Coeffs> design(const Params &p, double fs)
 {
     auto c = std::make_unique<Coeffs>();
     c->master = p.master;
-    c->eq = p.eq;
-    c->iir = p.filterType > 0;
     c->postGain = float(std::pow(10.0, std::clamp(p.postGain, -15.0, 15.0) / 20));
     c->threshold = float(std::pow(10.0, std::min(p.limThreshold, -0.09) / 20));
     c->release = float(std::exp(-1000.0 / (std::max(p.limRelease, 1.5) * std::round(fs))));
 
-    if (c->iir) {
-        const int order = 2 + 2 * std::clamp(p.filterType, 1, 5);
-        c->iirGain = float(std::pow(10.0, std::clamp(p.gains[0], -64.0, 64.0) / 20));
-        for (int i = 0; i < kBands - 1; i++) {
-            const double fc = i ? (kFreqs[i + 1] + kFreqs[i]) * 0.5 : kFreqs[i];
-            const double step = std::clamp(p.gains[i + 1], -64.0, 64.0)
-                                - std::clamp(p.gains[i], -64.0, 64.0);
-            shelf(fs, fc, order, step, *c);
-        }
-    }
-
-    // The FIR is always built so that switching modes keeps a valid convolver.
-    const std::vector<float> ir = minimumPhaseFir(Curve(p.gains, p.interpolation), fs);
+    const std::vector<float> ir = minimumPhaseFir(Curve(p.gains), fs);
     std::copy_n(ir.begin(), kPart, c->head.begin());
     c->tail.resize((kParts - 1) * kBins);
     Frame frame;
@@ -214,7 +156,6 @@ struct Processor::Channel {
     Spectrum history[kParts - 1]{};          // input spectra, ring buffer
     float tail[kPart]{};                     // tail output for this partition
     float fadeTail[kPart]{};                 // same, for the outgoing filter
-    float z1[kMaxSections]{}, z2[kMaxSections]{};
 };
 
 Processor::Processor() : channels(std::make_unique<Channel[]>(2))
@@ -279,13 +220,8 @@ void Processor::adopt()
     } else {
         previous = current;
         current = next;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 2; i++)
             std::copy_n(channels[i].tail, kPart, channels[i].fadeTail);
-            if (current->iir != previous->iir || current->nSections != previous->nSections) {
-                std::fill_n(channels[i].z1, kMaxSections, 0.f);
-                std::fill_n(channels[i].z2, kMaxSections, 0.f);
-            }
-        }
     }
     for (int i = 0; i < 2; i++)
         tailBlock(channels[i], *current, channels[i].tail);
@@ -339,32 +275,18 @@ void Processor::process(const float *const in[2], float *const out[2], size_t fr
             const Coeffs &c = *current;
             for (int i = 0; i < 2; i++) {
                 Channel &ch = channels[i];
-                if (!c.eq)
-                    continue;
-                if (c.iir) {
-                    float v = x[i];
-                    for (int s = 0; s < c.nSections; s++) {
-                        const Biquad &q = c.sections[s];
-                        const float t = v - ch.z1[s] - ch.z2[s];
-                        v = q.d0 * t + q.d1 * ch.z1[s] + ch.z2[s];
-                        ch.z2[s] += q.c2 * ch.z1[s];
-                        ch.z1[s] += q.c1 * t;
-                    }
-                    y[i] = v * c.iirGain;
-                } else {
-                    const float *newestSample = &ch.input.v[kPart + pos];
-                    float acc = ch.tail[pos];
+                const float *newestSample = &ch.input.v[kPart + pos];
+                float acc = ch.tail[pos];
+                for (int k = 0; k < kPart; k++)
+                    acc += c.head[k] * newestSample[-k];
+                if (previous) {
+                    float old = ch.fadeTail[pos];
                     for (int k = 0; k < kPart; k++)
-                        acc += c.head[k] * newestSample[-k];
-                    if (previous && !previous->iir && previous->eq) {
-                        float old = ch.fadeTail[pos];
-                        for (int k = 0; k < kPart; k++)
-                            old += previous->head[k] * newestSample[-k];
-                        const float mix = float(pos + 1) / kPart;
-                        acc = old + mix * (acc - old);
-                    }
-                    y[i] = acc;
+                        old += previous->head[k] * newestSample[-k];
+                    const float mix = float(pos + 1) / kPart;
+                    acc = old + mix * (acc - old);
                 }
+                y[i] = acc;
             }
 
             if (c.master) {

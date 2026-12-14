@@ -26,8 +26,6 @@ constexpr int kEscape = 27;
 constexpr double kRange = 12;                // slider travel, dB
 constexpr double kCurveRange = 15;           // as in the window
 constexpr int kMinColumns = 80, kMinLines = 20;
-const char *const kFilters[] = {"FIR minimum phase", "IIR 4th order", "IIR 6th order",
-                                "IIR 8th order", "IIR 10th order", "IIR 12th order"};
 
 using Text = std::u32string;
 
@@ -306,14 +304,14 @@ void Tui::drawCurve(int top, int height)
         canvas.put(top + rowOf(db), left, Text(width, U'─'), {col::current});
     }
 
-    const dsp::Curve curve(p.gains, p.interpolation);
+    const dsp::Curve curve(p.gains);
     const int dotsX = width * 2, dotsY = height * 4;
     std::vector<uint8_t> cells(size_t(width) * height, 0);
     const int bits[2][4] = {{0x01, 0x02, 0x04, 0x40}, {0x08, 0x10, 0x20, 0x80}};
     int previous = -1;
     for (int x = 0; x < dotsX; x++) {
         const double f = 20 * std::pow(1000.0, x / double(dotsX - 1)); // 20 Hz .. 20 kHz
-        const double db = std::clamp(p.eq ? curve.at(f) : 0.0, -kCurveRange, kCurveRange);
+        const double db = std::clamp(curve.at(f), -kCurveRange, kCurveRange);
         const int y = int(std::lround((kCurveRange - db) / (2 * kCurveRange) * (dotsY - 1)));
         const int from = previous < 0 ? y : previous;
         // join with the previous column so steep parts stay a line
@@ -322,7 +320,7 @@ void Tui::drawCurve(int top, int height)
                 cells[size_t(d / 4) * width + x / 2] |= bits[x % 2][d % 4];
         previous = y;
     }
-    const unsigned colour = p.master && p.eq ? col::purple : col::comment;
+    const unsigned colour = p.master ? col::purple : col::comment;
     for (int row = 0; row < height; row++)
         for (int c = 0; c < width; c++)
             if (const int v = cells[size_t(row) * width + c])
@@ -332,7 +330,7 @@ void Tui::drawCurve(int top, int height)
 void Tui::drawSliders(int top, int height)
 {
     const dsp::Params &p = client.state().params;
-    const bool on = p.master && p.eq;
+    const bool on = p.master;
     const int column = std::clamp((COLS - 5) / dsp::kBands, 5, 7);
     const int left = (COLS - dsp::kBands * column) / 2 + 2;
     sliderTop = top + 1;                     // values above, frequencies below
@@ -377,21 +375,14 @@ void Tui::drawSliders(int top, int height)
     }
 }
 
-// Equalizer, filter and limiter settings, below the sliders
+// Post gain and limiter settings, below the sliders
 std::vector<Tui::Item> Tui::controls()
 {
     const dsp::Params p = client.state().params;
     const Style box{col::foreground, col::current}, text{col::comment};
     std::vector<Item> items;
-    items.push_back({p.eq ? U"[✓]" : U"[ ]", {p.eq ? col::green : col::red}, press('e')});
-    items.push_back({U"e Equalizer", {col::foreground}, press('e')});
-    items.push_back({U" f " + wide(kFilters[p.filterType]) + U" ▾ ", box, press('f', 'F'), 2});
-    items.push_back({p.interpolation ? U" i Akima ▾ " : U" i PCHIP ▾ ",
-                     p.filterType ? Style{col::comment, col::current} : box, press('i')});
-
     // a spin box: "-" and "+" around the value, which also takes the wheel
-    auto spin = [&](const Text &label, const Text &value, int down, int up,
-                    bool newLine = false) {
+    auto spin = [&](const Text &label, const Text &value, int down, int up) {
         auto wheel = [this, down, up](Press pr) {
             if (mode != Mode::Main)
                 return;
@@ -401,13 +392,13 @@ std::vector<Tui::Item> Tui::controls()
                 mainKey(down);
         };
         if (!label.empty())
-            items.push_back({label, text, wheel, 2, newLine});
+            items.push_back({label, text, wheel, 2});
         const Style button{col::cyan, col::current, true};
         items.push_back({U" - ", button, press(down)});
         items.push_back({value, box, wheel, 0});
         items.push_back({U" + ", button, press(up), 0});
     };
-    spin(U"Post gain", decimal(p.postGain) + U" dB", 'g', 'G', true);
+    spin(U"Post gain", decimal(p.postGain) + U" dB", 'g', 'G');
     spin(U"Limiter", decimal(std::min(p.limThreshold, -0.1)) + U" dB", 't', 'T');
     spin(U"", number(p.limRelease, 0) + U" ms", 'r', 'R');
     return items;
@@ -615,10 +606,6 @@ void Tui::mainKey(int code)
     case KEY_NPAGE: case 'J': setGain(band, p.gains[band] - 1); break;
     case '0': setGain(band, 0); break;
     case ' ': client.toggle(); break;
-    case 'e': client.change([](dsp::Params &s) { s.eq = !s.eq; }); break;
-    case 'f': client.change([](dsp::Params &s) { s.filterType = (s.filterType + 1) % 6; }); break;
-    case 'F': client.change([](dsp::Params &s) { s.filterType = (s.filterType + 5) % 6; }); break;
-    case 'i': client.change([](dsp::Params &s) { s.interpolation = 1 - s.interpolation; }); break;
     case 'g': nudge(&dsp::Params::postGain, p.postGain, -0.5, -15, 15); break;
     case 'G': nudge(&dsp::Params::postGain, p.postGain, 0.5, -15, 15); break;
     case 't': nudge(&dsp::Params::limThreshold, std::min(p.limThreshold, -0.1), -0.5, -60, -0.1); break;

@@ -10,8 +10,14 @@ license=('GPL-3.0-or-later')
 depends=('fftw' 'gcc-libs' 'glib2' 'glibc' 'gtk3' 'json-glib' 'libappindicator' 'libpipewire'
          'ncurses' 'wireplumber')
 makedepends=('cmake' 'git' 'ninja' 'pipewire')
-source=("$pkgname::git+$url.git#tag=v$pkgver")
+source=("$pkgname::git+$url.git")
 sha256sums=('SKIP')
+
+# No release tags while in development: version by commit count and hash
+pkgver() {
+    cd "$pkgname"
+    printf '1.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
 
 build() {
     cmake -S "$pkgname" -B build -G Ninja \

@@ -50,7 +50,7 @@ int main()
             params.gains = preset.gains;
 
     // Filters follow the slider values at the band frequencies
-    const auto fir = dsp::minimumPhaseFir(dsp::Curve(params.gains, 0), fs);
+    const auto fir = dsp::minimumPhaseFir(dsp::Curve(params.gains), fs);
     double worst = 0;
     for (int i = 0; i < dsp::kBands; i++)
         worst = std::max(worst, std::fabs(magnitudeDb(fir, dsp::kFreqs[i], fs) - params.gains[i]));
@@ -79,11 +79,9 @@ int main()
     std::vector<float> loud(48000);
     for (size_t n = 0; n < loud.size(); n++)
         loud[n] = float(0.9 * std::sin(2 * M_PI * 160 * n / fs));
-    for (int type = 0; type <= 5; type++) {
-        dsp::Params p = params;
-        p.filterType = type;
+    {
         dsp::Processor proc;
-        proc.publish(dsp::design(p, fs));
+        proc.publish(dsp::design(params, fs));
         float peak = 0;
         bool finite = true;
         for (float y : run(proc, loud)) {
@@ -91,7 +89,7 @@ int main()
             finite = finite && std::isfinite(y);
         }
         check(finite && peak <= std::pow(10.0, -0.09 / 20) + 1e-5 && peak > 0.9,
-              "limited peak, per filter type", peak);
+              "limited peak", peak);
     }
 
     // Master off is a bit exact bypass

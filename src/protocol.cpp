@@ -61,12 +61,6 @@ Object toJson(const dsp::Params &p, const dsp::Params *b)
     JsonObject *j = o.get();
     if (!b || b->master != p.master)
         json_object_set_boolean_member(j, "master", p.master);
-    if (!b || b->eq != p.eq)
-        json_object_set_boolean_member(j, "eq", p.eq);
-    if (!b || b->filterType != p.filterType)
-        json_object_set_int_member(j, "filterType", p.filterType);
-    if (!b || b->interpolation != p.interpolation)
-        json_object_set_int_member(j, "interpolation", p.interpolation);
     if (!b || b->limThreshold != p.limThreshold)
         json_object_set_double_member(j, "limThreshold", p.limThreshold);
     if (!b || b->limRelease != p.limRelease)
@@ -88,12 +82,6 @@ void apply(JsonObject *j, dsp::Params &p)
     auto real = [j](const char *key) { return json_object_get_double_member(j, key); };
     if (has("master"))
         p.master = json_object_get_boolean_member(j, "master");
-    if (has("eq"))
-        p.eq = json_object_get_boolean_member(j, "eq");
-    if (has("filterType"))
-        p.filterType = std::clamp(int(json_object_get_int_member(j, "filterType")), 0, 5);
-    if (has("interpolation"))
-        p.interpolation = std::clamp(int(json_object_get_int_member(j, "interpolation")), 0, 1);
     if (has("limThreshold"))
         p.limThreshold = real("limThreshold");
     if (has("limRelease"))

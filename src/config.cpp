@@ -60,9 +60,6 @@ bool load(const std::string &path, dsp::Params &p)
         double n = 0;
         const bool ok = parse(value, n);
         if (key == "master_enable") p.master = value == "true";
-        else if (key == "tone_enable") p.eq = value == "true";
-        else if (key == "tone_filtertype" && ok) p.filterType = int(std::clamp(n, 0.0, 5.0));
-        else if (key == "tone_interpolation" && ok) p.interpolation = int(std::clamp(n, 0.0, 1.0));
         else if (key == "master_limthreshold" && ok) p.limThreshold = n;
         else if (key == "master_limrelease" && ok) p.limRelease = n;
         else if (key == "master_postgain" && ok) p.postGain = n;
@@ -110,10 +107,9 @@ bool save(const std::string &path, const dsp::Params &p)
                              + "\nmaster_limrelease=" + format(p.limRelease)
                              + "\nmaster_limthreshold=" + format(p.limThreshold)
                              + "\nmaster_postgain=" + format(p.postGain)
-                             + "\ntone_enable=" + flag(p.eq)
+                             + "\ntone_enable=true"
                              + "\ntone_eq=" + eq
-                             + "\ntone_filtertype=" + std::to_string(p.filterType)
-                             + "\ntone_interpolation=" + std::to_string(p.interpolation) + "\n";
+                             + "\ntone_filtertype=0\ntone_interpolation=0\n";
     // replaces the file in one step
     return g_file_set_contents(path.c_str(), text.data(), gssize(text.size()), nullptr);
 }

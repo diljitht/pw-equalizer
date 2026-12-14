@@ -105,18 +105,6 @@ void Window::build()
     }
 
     GtkWidget *options = row();
-    eq = gtk_check_button_new_with_mnemonic("E_qualizer");
-    start(options, eq);
-    filterType = gtk_combo_box_text_new();
-    for (const char *name : {"FIR minimum phase", "IIR 4th order", "IIR 6th order",
-                             "IIR 8th order", "IIR 10th order", "IIR 12th order"})
-        gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(filterType), name);
-    start(options, filterType);
-    interpolation = gtk_combo_box_text_new();
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(interpolation), "PCHIP");
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(interpolation), "Modified Akima");
-    start(options, interpolation);
-
     auto spin = [](double lo, double hi) {
         GtkWidget *s = gtk_spin_button_new_with_range(lo, hi, 0.5);
         gtk_spin_button_set_digits(GTK_SPIN_BUTTON(s), 1);
@@ -166,14 +154,10 @@ void Window::build()
             auto checked = [](GtkWidget *b) {
                 return bool(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b)));
             };
-            auto chosen = [](GtkWidget *c) { return gtk_combo_box_get_active(GTK_COMBO_BOX(c)); };
             auto value = [](GtkWidget *s) {
                 return std::round(gtk_spin_button_get_value(GTK_SPIN_BUTTON(s)) * 10) / 10;
             };
             if (source == w->master) p.master = checked(source);
-            else if (source == w->eq) p.eq = checked(source);
-            else if (source == w->filterType) p.filterType = chosen(source);
-            else if (source == w->interpolation) p.interpolation = chosen(source);
             else if (source == w->postGain) p.postGain = value(source);
             else if (source == w->threshold) p.limThreshold = value(source);
             else if (source == w->release) p.limRelease = value(source);
@@ -181,9 +165,6 @@ void Window::build()
         w->refresh();
     };
     g_signal_connect(master, "toggled", G_CALLBACK(changed), this);
-    g_signal_connect(eq, "toggled", G_CALLBACK(changed), this);
-    g_signal_connect(filterType, "changed", G_CALLBACK(changed), this);
-    g_signal_connect(interpolation, "changed", G_CALLBACK(changed), this);
     g_signal_connect(postGain, "value-changed", G_CALLBACK(changed), this);
     g_signal_connect(threshold, "value-changed", G_CALLBACK(changed), this);
     g_signal_connect(release, "value-changed", G_CALLBACK(changed), this);
@@ -235,14 +216,14 @@ void Window::drawCurve(cairo_t *cr)
     }
     g_object_unref(label);
 
-    const dsp::Curve target(p.gains, p.interpolation);
+    const dsp::Curve target(p.gains);
     cairo_new_path(cr);
     for (int x = 0; x <= int(right - left); x++) {
         const double f = 20 * std::pow(1000.0, x / (right - left)); // 20 Hz .. 20 kHz
-        const double db = std::clamp(p.eq ? target.at(f) : 0.0, -range, range);
+        const double db = std::clamp(target.at(f), -range, range);
         cairo_line_to(cr, left + x, yOf(db));
     }
-    if (p.master && p.eq)
+    if (p.master)
         gdk_cairo_set_source_rgba(cr, &accent);
     else
         cairo_set_source_rgba(cr, text.red, text.green, text.blue, 0.4);
@@ -287,10 +268,6 @@ void Window::refresh()
         gtk_label_set_text(GTK_LABEL(values[i]), decimal(p.gains[i]).c_str());
     }
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(master), p.master);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(eq), p.eq);
-    gtk_combo_box_set_active(GTK_COMBO_BOX(filterType), p.filterType);
-    gtk_combo_box_set_active(GTK_COMBO_BOX(interpolation), p.interpolation);
-    gtk_widget_set_sensitive(interpolation, p.filterType == 0);
     // only touch a spin button whose value changed, so typing is not disturbed
     auto show = [](GtkWidget *spin, double v) {
         double lo = 0, hi = 0;

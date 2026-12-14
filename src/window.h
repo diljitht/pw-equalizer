@@ -39,7 +39,7 @@ private:
     std::string message;                     // shown in the bottom bar
     std::vector<std::string> listed;         // presets in the menu
 
-    GtkWidget *curve = nullptr, *enabled = nullptr, *status = nullptr, *notice = nullptr;
+    GtkWidget *curve = nullptr, *enabled = nullptr, *notice = nullptr;
     GtkWidget *presetButton = nullptr, *presetLabel = nullptr, *presetMenu = nullptr;
     GtkWidget *removeButton = nullptr;
     GtkWidget *visualizer = nullptr;

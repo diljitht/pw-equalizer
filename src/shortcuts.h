@@ -14,7 +14,7 @@ constexpr Shortcut kShortcuts[] = {
     {"PgUp PgDn  K J", "Gain by 1 dB"},
     {"Mouse wheel", "Gain by 0.5 dB"},
     {"0", "Set the band to 0 dB"},
-    {"Space", "Enable or disable"},
+    {"e", "Equalizer on or off"},
     {"p", "Presets"},
     {"s", "Save as a preset"},
     {"x", "Delete your preset"},

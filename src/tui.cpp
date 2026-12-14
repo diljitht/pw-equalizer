@@ -218,7 +218,8 @@ void Tui::draw(bool force)
     const auto bottom = footer();
     const int footerHeight = flow(bottom, 0, false);
     const int footerTop = LINES - footerHeight;
-    canvas.fill(footerTop, 0, footerHeight, COLS, {col::foreground, col::current});
+    if (!bottom.empty())
+        canvas.fill(footerTop, 0, footerHeight, COLS, {col::foreground, col::current});
     flow(bottom, footerTop, true);
 
     // ... the curve and the sliders share the rest.
@@ -252,31 +253,33 @@ void Tui::drawTooSmall()
     auto centred = [](const Text &text) { return std::max(0, (COLS - length(text)) / 2); };
     for (const Line &line : lines)
         canvas.put(y++, centred(line.text), line.text, line.style);
-    place(y + 1, centred(U"[Close]"), U"[Close]", {col::yellow},
-          [this](Press p) { if (p == Press::Left) g_main_loop_quit(loop); });
 }
 
 void Tui::drawHeader()
 {
     const Client::State &s = client.state();
     const bool on = s.params.master;
-    auto toggle = press(' ');
+    auto toggle = press('e');
     int x = place(0, 1, on ? U"[✓]" : U"[ ]",
                   {on ? col::green : col::red, col::background, true}, toggle);
-    x = place(0, x, on ? U" Enabled" : U" Disabled", {on ? col::foreground : col::red}, toggle);
-    // the everyday status sits beside it; warnings have room in the bottom bar
-    if (!s.status.starts_with("Error") && !s.status.starts_with("JamesDSP"))
-        place(0, x + 2, wide(s.status), {col::green});
+    x = place(0, x, U" Equalizer", {on ? col::foreground : col::red}, toggle);
+    const bool visualizer = s.params.visualizer;
+    x = place(0, x + 1, visualizer ? U"[✓]" : U"[ ]",
+              {visualizer ? col::green : col::comment}, press('v'));
+    place(0, x, U" Visualizer", {col::foreground}, press('v'));
 
     const Client::Preset *selected = client.preset(s.preset);
     const bool own = selected && selected->own;
     const Text current = s.preset.empty() ? Text(U"Custom") : wide(s.preset);
-    const int room = std::clamp(COLS - 65, 8, 18);
-    const Text combo = U" " + fit(current, room) + U" ▾ ";
-    const int width = 7 + length(combo) + 1 + 9 + 1 + 8;
-    x = place(0, COLS - width - 1, U"Preset ", {col::comment});
-    presetColumn = x;
-    x = place(0, x, combo, {col::foreground, col::current}, [this](Press p) {
+    const int room = std::clamp(COLS - 68, 8, 18);
+    const Text combo = U" " + fit(current, room) + U" ▾";
+    const int base = COLS - (length(combo) + 1 + 9 + 1 + 8) - 1;
+    const int middle = std::min((COLS - 14) / 2, base - 15);
+    place(0, middle, U"[Shortcuts(?)]", {col::cyan}, press('?'));
+    if (base - 7 >= middle + 15)             // the word only where it fits
+        canvas.put(0, base - 7, U"Preset ", {col::comment});
+    presetColumn = base;
+    x = place(0, base, combo, {col::foreground, col::current}, [this](Press p) {
         if (p != Press::Left)
             return;
         if (mode == Mode::Presets)
@@ -306,10 +309,12 @@ void Tui::drawCurve(int top, int height)
     }
 
     // The live spectrum behind the curve: a bar in every other column, mirrored
-    // above and below 0 dB. `full` marks the cells a bar fills completely.
+    // above and below 0 dB. A cell takes the colour of the level it reaches, so
+    // a loud bar is green in the middle and yellow, then red, at its tips.
+    // `behind` holds the colour of the cells a bar fills at least half of.
     const dsp::Levels &levels = client.spectrum();
     const int middle = height / 2;           // the height is odd
-    std::vector<bool> full(size_t(width) * height, false);
+    std::vector<unsigned> behind(size_t(width) * height, col::background);
     for (int c = 0; c < width; c += 2) {
         const int from = c * dsp::kBars / width;
         const int to = std::max(from + 1, std::min(dsp::kBars, (c + 2) * dsp::kBars / width));
@@ -319,23 +324,26 @@ void Tui::drawCurve(int top, int height)
         const int half = int(std::lround(level * height * 4)); // eighths each way
         if (half <= 0)
             continue;
-        canvas.put(top + middle, left + c, half >= 4 ? U"█" : U"━", {col::spectrum});
-        full[size_t(middle) * width + c] = half >= 4;
+        auto colourAt = [&](int eighths) { return col::levelColour(eighths / (height * 4.f)); };
+        const unsigned centre = colourAt(std::min(half, 4));
+        canvas.put(top + middle, left + c, half >= 4 ? U"█" : U"━", {centre});
+        if (half >= 4)
+            behind[size_t(middle) * width + c] = centre;
         for (int d = 1; d <= middle; d++) {
             const int part = std::min(8, half - 4 - (d - 1) * 8);
             if (part <= 0)
                 break;
+            const unsigned colour = colourAt(4 + (d - 1) * 8 + part);
             // upwards: a lower block; downwards: the same shape cut out of a
             // cell in the bar's colour, as there are no upper eighth blocks
-            canvas.put(top + middle - d, left + c, Text(1, char32_t(0x2580 + part)),
-                       {col::spectrum});
+            canvas.put(top + middle - d, left + c, Text(1, char32_t(0x2580 + part)), {colour});
             if (part == 8)
-                canvas.put(top + middle + d, left + c, U"█", {col::spectrum});
+                canvas.put(top + middle + d, left + c, U"█", {colour});
             else
                 canvas.put(top + middle + d, left + c, Text(1, char32_t(0x2588 - part)),
-                           {col::background, col::spectrum});
-            full[size_t(middle - d) * width + c] = part == 8;
-            full[size_t(middle + d) * width + c] = part == 8;
+                           {col::background, colour});
+            if (part >= 4)                   // the curve must not erase the tip
+                behind[size_t(middle - d) * width + c] = behind[size_t(middle + d) * width + c] = colour;
         }
     }
 
@@ -360,9 +368,10 @@ void Tui::drawCurve(int top, int height)
         for (int c = 0; c < width; c++)
             if (const int v = cells[size_t(row) * width + c]) {
                 // where the curve crosses a full bar, keep the bar behind it
-                const bool behind = full[size_t(row) * width + c];
+                const unsigned bar = behind[size_t(row) * width + c];
+                // dark dots where the curve crosses a bright bar
                 canvas.put(top + row, left + c, Text(1, char32_t(0x2800 + v)),
-                           {colour, behind ? col::spectrum : col::background});
+                           {bar == col::background ? colour : col::background, bar});
             }
 }
 
@@ -414,26 +423,17 @@ void Tui::drawSliders(int top, int height)
     }
 }
 
-// The bottom bar: messages, and the actions that have no widget of their own
+// The bottom line: warnings and messages, when there are any
 std::vector<Tui::Item> Tui::footer()
 {
-    const Style key{col::yellow, col::current};
-    std::vector<Item> items;
-    // Errors and messages get a line of their own above the actions.
     const std::string &status = client.state().status;
     const bool warning = status.starts_with("Error") || status.starts_with("JamesDSP");
     Text shown = wide(!message.empty() ? message : warning ? status : std::string());
     if (length(shown) > COLS - 2)
         shown.resize(COLS - 2);
+    std::vector<Item> items;
     if (!shown.empty())
         items.push_back({shown, {col::orange, col::current, true}, {}});
-    const bool visualizer = client.state().params.visualizer;
-    items.push_back({visualizer ? U"[✓] Visualizer" : U"[ ] Visualizer",
-                     {visualizer ? col::green : col::comment, col::current}, press('v'), 3,
-                     !shown.empty()});
-    items.push_back({U"[Zero band]", key, press('0'), 3});
-    items.push_back({U"[Close]", key, press('q'), 3});
-    items.push_back({U"[Shortcuts]", {col::cyan, col::current}, press('?'), 3});
     return items;
 }
 
@@ -442,13 +442,18 @@ void Tui::drawPresetList()
     const auto &list = client.state().presets;
     const int width = 30;
     const int count = int(list.size());
-    const int rows = std::clamp(LINES - 5, 1, std::max(1, count));
+    const int rows = std::clamp(LINES - 4, 1, std::max(1, count));
     const int x = std::clamp(presetColumn, 0, COLS - width);
     const int y = 1;
     const int first = std::clamp(entry - rows + 1, 0, std::max(0, count - rows));
-    targets.clear();                         // nothing below the list reacts
-    drawHeader();
-    box(y, x, rows + 3, width);
+    // Nothing below the list reacts: a click anywhere outside it closes it.
+    targets.clear();
+    targets.push_back({0, 0, LINES, COLS, [this](Press p, int, int) {
+        if (p == Press::Left || p == Press::Right)
+            mode = Mode::Main;
+    }});
+    targets.push_back({y, x, rows + 2, width, [](Press, int, int) {}});
+    box(y, x, rows + 2, width);
     for (int row = 0; row < rows && first + row < count; row++) {
         const int i = first + row;
         const bool here = i == entry;
@@ -463,12 +468,10 @@ void Tui::drawPresetList()
                   }
               });
     }
-    place(y + rows + 1, x + 2, U"[Back]", {col::cyan, col::current},
-          [this](Press p) { if (p == Press::Left) mode = Mode::Main; });
     if (first > 0)
         canvas.put(y, x + width - 4, U"▲", {col::purple, col::current});
     if (first + rows < count)
-        canvas.put(y + rows + 2, x + width - 4, U"▼", {col::purple, col::current});
+        canvas.put(y + rows + 1, x + width - 4, U"▼", {col::purple, col::current});
 }
 
 void Tui::drawHelp()
@@ -647,7 +650,7 @@ void Tui::mainKey(int code)
     case KEY_PPAGE: case 'K': setGain(band, p.gains[band] + 1); break;
     case KEY_NPAGE: case 'J': setGain(band, p.gains[band] - 1); break;
     case '0': setGain(band, 0); break;
-    case ' ': client.toggle(); break;
+    case 'e': client.toggle(); break;
     case 'v': client.change([](dsp::Params &s) { s.visualizer = !s.visualizer; }); break;
     case '?': mode = Mode::Help; break;
     case KEY_F(1): mode = Mode::Help; break;

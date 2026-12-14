@@ -50,7 +50,6 @@ button { background: @current; color: @cyan; border: none; border-radius: 4px;
 button label { color: @cyan; }
 button:hover { background: @comment; }
 button.plain label { color: @fg; }
-button.key label { color: @yellow; }
 button.danger label { color: @red; }
 button.dim label { color: @comment; }
 checkbutton label { color: @fg; font-weight: bold; }
@@ -76,7 +75,6 @@ scale.selected slider { background: @pink; }
 scale.off highlight { background: @comment; }
 .title { color: @purple; font-weight: bold; }
 .comment { color: @comment; }
-.status { color: @green; }
 .notice { color: @orange; font-weight: bold; }
 .selected { color: @pink; font-weight: bold; }
 .keys { color: @yellow; }
@@ -136,17 +134,11 @@ void Window::build()
     widget = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(widget), "PipeWire Equalizer");
     gtk_window_set_icon_name(GTK_WINDOW(widget), "pw-equalizer");
-    gtk_window_set_default_size(GTK_WINDOW(widget), 860, 560);
+    gtk_window_set_default_size(GTK_WINDOW(widget), 900, 560);
     gtk_container_set_border_width(GTK_CONTAINER(widget), 10);
 
     GtkWidget *layout = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_container_add(GTK_CONTAINER(widget), layout);
-    auto row = [layout](bool atEnd = false) {
-        GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-        atEnd ? gtk_box_pack_end(GTK_BOX(layout), box, FALSE, FALSE, 0)
-              : gtk_box_pack_start(GTK_BOX(layout), box, FALSE, FALSE, 0);
-        return box;
-    };
     auto start = [](GtkWidget *box, GtkWidget *child) {
         gtk_box_pack_start(GTK_BOX(box), child, FALSE, FALSE, 0);
     };
@@ -154,15 +146,18 @@ void Window::build()
         gtk_box_pack_end(GTK_BOX(box), child, FALSE, FALSE, 0);
     };
 
-    // header: enabled, status; preset, save, delete
-    GtkWidget *top = row();
-    enabled = gtk_check_button_new_with_label("Enabled");
+    // header: the two switches, Shortcuts in the middle, the presets
+    GtkWidget *top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(layout), top, FALSE, FALSE, 0);
+    enabled = gtk_check_button_new_with_label("Equalizer");
     gtk_widget_set_can_focus(enabled, FALSE);
     start(top, enabled);
-    status = label("", "status");
-    gtk_label_set_xalign(GTK_LABEL(status), 0);
-    gtk_label_set_ellipsize(GTK_LABEL(status), PANGO_ELLIPSIZE_END);
-    gtk_box_pack_start(GTK_BOX(top), status, TRUE, TRUE, 8);
+    visualizer = gtk_check_button_new_with_label("Visualizer");
+    gtk_widget_set_can_focus(visualizer, FALSE);
+    addClass(visualizer, "option");
+    start(top, visualizer);
+    GtkWidget *shortcuts = button("Shortcuts", nullptr);
+    gtk_box_set_center_widget(GTK_BOX(top), shortcuts);
     removeButton = button("Delete", "danger");
     end(top, removeButton);
     GtkWidget *saveButton = button("Save as", nullptr);
@@ -172,8 +167,8 @@ void Window::build()
     addClass(presetButton, "plain");
     presetLabel = label("");
     gtk_label_set_xalign(GTK_LABEL(presetLabel), 0);
-    gtk_label_set_width_chars(GTK_LABEL(presetLabel), 18);
-    gtk_label_set_max_width_chars(GTK_LABEL(presetLabel), 18);
+    gtk_label_set_width_chars(GTK_LABEL(presetLabel), 12);
+    gtk_label_set_max_width_chars(GTK_LABEL(presetLabel), 12);
     gtk_label_set_ellipsize(GTK_LABEL(presetLabel), PANGO_ELLIPSIZE_END);
     gtk_container_add(GTK_CONTAINER(presetButton), presetLabel);
     presetMenu = gtk_menu_new();
@@ -181,18 +176,7 @@ void Window::build()
     end(top, presetButton);
     end(top, label("Preset", "comment"));
 
-    // bottom bar, as in the terminal
-    GtkWidget *bottom = row(true);
-    visualizer = gtk_check_button_new_with_label("Visualizer");
-    gtk_widget_set_can_focus(visualizer, FALSE);
-    addClass(visualizer, "option");
-    GtkWidget *zero = button("Zero band", "key");
-    GtkWidget *closeButton = button("Close", "key");
-    GtkWidget *shortcuts = button("Shortcuts", nullptr);
-    start(bottom, visualizer);
-    start(bottom, zero);
-    start(bottom, closeButton);
-    end(bottom, shortcuts);
+    // warnings and messages, when there are any
     notice = label("", "notice");
     gtk_label_set_xalign(GTK_LABEL(notice), 0);
     gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
@@ -297,8 +281,6 @@ void Window::build()
     };
     clicked(saveButton, [](Window &w) { w.savePreset(); });
     clicked(removeButton, [](Window &w) { w.deletePreset(); });
-    clicked(zero, [](Window &w) { w.setGain(w.band, 0); });
-    clicked(closeButton, [](Window &w) { gtk_window_close(GTK_WINDOW(w.widget)); });
     clicked(shortcuts, [](Window &w) { w.showShortcuts(); });
     g_signal_connect(visualizer, "toggled", G_CALLBACK(+[](GtkToggleButton *b, gpointer self) {
                          auto *w = static_cast<Window *>(self);
@@ -361,7 +343,7 @@ bool Window::key(const GdkEventKey &e)
     case GDK_KEY_Page_Up: case GDK_KEY_KP_Page_Up: case GDK_KEY_K: setGain(band, gain + 1); break;
     case GDK_KEY_Page_Down: case GDK_KEY_KP_Page_Down: case GDK_KEY_J: setGain(band, gain - 1); break;
     case GDK_KEY_0: case GDK_KEY_KP_0: setGain(band, 0); break;
-    case GDK_KEY_space: client.toggle(); break;
+    case GDK_KEY_e: client.toggle(); break;
     case GDK_KEY_p: openPresets(); break;
     case GDK_KEY_v: client.change([](dsp::Params &p) { p.visualizer = !p.visualizer; }); break;
     case GDK_KEY_question: case GDK_KEY_F1: showShortcuts(); break;
@@ -414,21 +396,33 @@ void Window::drawCurve(cairo_t *cr)
     }
     g_object_unref(text);
 
-    // bars mirrored above and below 0 dB
-    const double step = (right - left) / dsp::kBars;
-    colour(cr, col::spectrum);
-    for (int i = 0; p.visualizer && i < dsp::kBars; i++) {
-        const double h = client.spectrum()[i] * (bottom - top);
-        if (h >= 1)
-            cairo_rectangle(cr, left + i * step + 1, yOf(0) - h / 2, std::max(1.0, step - 2), h);
+    // bars mirrored above and below 0 dB, green, then yellow and red at the tips
+    const double step = (right - left) / dsp::kBars, half = (bottom - top) / 2;
+    const std::pair<float, float> zones[] = {
+        {0, col::kYellowAbove}, {col::kYellowAbove, col::kRedAbove}, {col::kRedAbove, 1}};
+    for (const auto &[from, to] : zones) {
+        for (int i = 0; p.visualizer && i < dsp::kBars; i++) {
+            const float level = std::min(client.spectrum()[i], to);
+            if (level <= from)
+                continue;
+            const double x = left + i * step + 1, w = std::max(1.0, step - 2);
+            const double h = (level - from) * half;
+            cairo_rectangle(cr, x, yOf(0) - from * half - h, w, h);
+            cairo_rectangle(cr, x, yOf(0) + from * half, w, h);
+        }
+        colour(cr, col::levelColour(to));
+        cairo_fill(cr);
     }
-    cairo_fill(cr);
 
     const dsp::Curve target(p.gains);
     for (int x = 0; x <= int(right - left); x++) {
         const double f = 20 * std::pow(1000.0, x / (right - left)); // 20 Hz .. 20 kHz
         cairo_line_to(cr, left + x, yOf(std::clamp(target.at(f), -range, range)));
     }
+    // a dark edge keeps the curve readable over the bright bars
+    colour(cr, col::background);
+    cairo_set_line_width(cr, 5);
+    cairo_stroke_preserve(cr);
     colour(cr, p.master ? col::purple : col::comment);
     cairo_set_line_width(cr, 2);
     cairo_stroke(cr);
@@ -470,10 +464,8 @@ void Window::refresh()
 
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(visualizer), p.visualizer);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(enabled), p.master);
-    gtk_button_set_label(GTK_BUTTON(enabled), p.master ? "Enabled" : "Disabled");
     setClass(enabled, "off", !p.master);
     const bool warning = state.status.starts_with("Error") || state.status.starts_with("JamesDSP");
-    gtk_label_set_text(GTK_LABEL(status), warning ? "" : state.status.c_str());
     const std::string shown = !message.empty() ? message : warning ? state.status : std::string();
     gtk_label_set_text(GTK_LABEL(notice), shown.c_str());
     gtk_widget_set_visible(notice, !shown.empty());

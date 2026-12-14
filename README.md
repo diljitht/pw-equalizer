@@ -48,13 +48,13 @@ sliders. They take the same keys and mouse actions. The terminal needs at least
 |---|---|---|
 | Select a band | Left / Right (`h` / `l`), Home / End | click its slider |
 | Change a band | Up / Down (0.1 dB), PgUp / PgDn (1 dB) | click or drag, scroll (0.5 dB) |
-| Set a band to 0 dB | `0` | click "Zero band" |
-| Enable, disable | space | click the check box |
+| Set a band to 0 dB | `0` | drag or scroll it |
+| Equalizer on, off | `e` | click its check box |
 | Presets | `p`, then arrows and Enter | click the preset box, then a preset |
 | Save, delete a preset | `s`, `x` | click the button |
 | Visualizer on, off | `v` | click the check box |
 | List of shortcuts | `?` | click "Shortcuts" |
-| Close | `q`, Esc | click "Close" |
+| Close | `q`, Esc | close the window or terminal |
 
 The tray menu shows whether the equalizer is enabled (click to switch), lists the
 presets, and opens the window.

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PipeWire Equalizer
+Comment=15-band PipeWire equalizer with JamesDSP's presets
+Exec=pw-equalizer
+Icon=multimedia-volume-control
+Categories=AudioVideo;Audio;Mixer;
+Keywords=equalizer;eq;pipewire;

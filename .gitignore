@@ -1,0 +1,6 @@
+build/
+# makepkg
+packaging/src/
+packaging/pkg/
+packaging/pw-equalizer/
+*.pkg.tar.*

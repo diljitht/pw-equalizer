@@ -1,0 +1,40 @@
+#compdef pw-equalizer
+
+_pw_equalizer_presets() {
+    local -a presets
+    presets=(${(f)"$(pw-equalizer --list-presets 2>/dev/null)"})
+    compadd -a presets
+}
+
+# only your own can be replaced or deleted
+_pw_equalizer_own() {
+    local -a presets
+    presets=(${XDG_CONFIG_HOME:-$HOME/.config}/pw-equalizer/presets/*.conf(N:t:r))
+    compadd -a presets
+}
+
+_pw_equalizer_bands() {
+    compadd "$@" -- 25 40 63 100 160 250 400 630 1k 1.6k 2.5k 4k 6.3k 10k 16k
+}
+
+_arguments \
+@ZSH_GUI@    '(-d --daemon)'{-d,--daemon}'[run in the background, with no interface]' \
+    '--status[show the current settings]' \
+    '*--enable[switch the equalizer on]' \
+    '*--disable[pass audio through untouched]' \
+    '*--toggle[switch the equalizer on or off]' \
+    '--list-presets[list the presets]' \
+    '*--preset[load a preset]:preset:_pw_equalizer_presets' \
+    '*--gains[set all 15 bands]:15 comma separated gains in dB: ' \
+    '*--file[set the bands from a file]:file:_files' \
+    '*--band[set one band]:band=gain:_pw_equalizer_bands -qS =' \
+    '*--zero[set one band to 0 dB]:band:_pw_equalizer_bands' \
+    '*--save[save the bands as a preset]:name:_pw_equalizer_own' \
+    '*--delete[delete a preset of yours]:preset:_pw_equalizer_own' \
+    '*--visualizer[show the visualizer]:state:(on off)' \
+    '--quit[stop the equalizer]' \
+    '(- *)'{-h,--help}'[show help]' \
+    '(- *)--version[show the version]' \
+    '--foreground[with --daemon, do not detach]' \
+    '--no-smart[offer a plain sink]' \
+    '--target[node the plain sink plays to]:node: '

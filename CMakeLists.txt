@@ -52,6 +52,37 @@ target_link_libraries(test_dsp PRIVATE dsp)
 add_test(NAME dsp COMMAND test_dsp)
 
 install(TARGETS pw-equalizer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+# The man page and shell completions, which only offer what was built
+if(PWEQ_GUI)
+    set(BASH_GUI "-w --window -t --tray ")
+    set(ZSH_GUI [=[    '(-w --window)'{-w,--window}'[open the window]' \
+    '(-t --tray)'{-t,--tray}'[show a tray icon]' \
+]=])
+    set(FISH_GUI [=[complete -c pw-equalizer -s w -l window -d 'Open the window'
+complete -c pw-equalizer -s t -l tray -d 'Show a tray icon'
+]=])
+    set(MAN_GUI [=[.TP
+.BR \-w ", " \-\-window
+Open the window.
+.TP
+.BR \-t ", " \-\-tray
+Show a tray icon.
+]=])
+    set(MAN_KEYS " and the window")
+endif()
+foreach(file pw-equalizer.1 completions/pw-equalizer.bash completions/_pw-equalizer
+        completions/pw-equalizer.fish)
+    configure_file(data/${file}.in ${file} @ONLY)
+endforeach()
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/pw-equalizer.1
+    DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/completions/pw-equalizer.bash
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/bash-completion/completions RENAME pw-equalizer)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/completions/_pw-equalizer
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/completions/pw-equalizer.fish
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d)
 if(PWEQ_GUI)                                 # both are for the window
     install(FILES data/pw-equalizer.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES data/pw-equalizer.svg

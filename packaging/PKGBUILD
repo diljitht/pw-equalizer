@@ -9,6 +9,7 @@ url="https://github.com/diljitht/pw-equalizer"
 license=('GPL-3.0-or-later')
 depends=('cairo' 'fftw' 'gcc-libs' 'glib2>=2.74' 'glibc' 'gtk3' 'json-glib' 'libappindicator'
          'libpipewire' 'ncurses' 'pango' 'pipewire' 'wireplumber>=0.5')
+optdepends=('bash-completion: completion of options and presets in bash')
 makedepends=('cmake>=3.20' 'git' 'ninja')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
 sha256sums=('ad7a70fcad4982a27b585bec369c922b5ded7e5cf77df3ec2ef8ab122da926a2')

@@ -1,0 +1,52 @@
+# bash completion for pw-equalizer
+
+_pw_equalizer()
+{
+    local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
+    local bands="25 40 63 100 160 250 400 630 1k 1.6k 2.5k 4k 6.3k 10k 16k"
+    local options="@BASH_GUI@-d --daemon --status --enable --disable --toggle --list-presets
+        --preset --gains --file --band --zero --save --delete --visualizer --quit -h --help
+        --version --foreground --no-smart --target"
+    local names=() name file
+    COMPREPLY=()
+
+    case $prev in
+    --preset | --save | --delete)
+        if [[ $prev == --preset ]]; then
+            mapfile -t names < <(pw-equalizer --list-presets 2>/dev/null)
+        else
+            # only your own can be replaced or deleted
+            for file in "${XDG_CONFIG_HOME:-$HOME/.config}"/pw-equalizer/presets/*.conf; do
+                [[ -f $file ]] && file=${file##*/} && names+=("${file%.conf}")
+            done
+        fi
+        for name in "${names[@]}"; do
+            if [[ $cur == [\"\']* ]]; then
+                [[ $name == "${cur:1}"* ]] && COMPREPLY+=("$name")
+            else
+                printf -v file %q "$name"
+                [[ $file == "$cur"* ]] && COMPREPLY+=("$file")
+            fi
+        done
+        ;;
+    --band)
+        mapfile -t COMPREPLY < <(compgen -S = -W "$bands" -- "$cur")
+        compopt -o nospace
+        ;;
+    --zero)
+        mapfile -t COMPREPLY < <(compgen -W "$bands" -- "$cur")
+        ;;
+    --visualizer)
+        mapfile -t COMPREPLY < <(compgen -W "on off" -- "$cur")
+        ;;
+    --file)
+        compopt -o default
+        ;;
+    --gains | --target) ;;
+    *)
+        mapfile -t COMPREPLY < <(compgen -W "$options" -- "$cur")
+        ;;
+    esac
+}
+
+complete -F _pw_equalizer pw-equalizer

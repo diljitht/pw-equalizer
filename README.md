@@ -116,6 +116,10 @@ presets, and opens the window.
 
 ## Command line
 
+Installing also adds a man page (`man pw-equalizer`) and completion of options,
+presets and bands for bash, zsh and fish. Bash needs the `bash-completion`
+package.
+
 Everything can also be done without an interface. Options are carried out in the
 order given.
 

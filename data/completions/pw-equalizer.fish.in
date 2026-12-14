@@ -1,0 +1,28 @@
+# fish completion for pw-equalizer
+
+set -l bands 25 40 63 100 160 250 400 630 1k 1.6k 2.5k 4k 6.3k 10k 16k
+set -l settings $bands"="
+# only your own presets can be replaced or deleted
+set -l own '(for f in (set -q XDG_CONFIG_HOME; and echo $XDG_CONFIG_HOME; or echo ~/.config)/pw-equalizer/presets/*.conf; string replace -r \'.*/(.*)\.conf$\' \'$1\' -- $f; end)'
+
+complete -c pw-equalizer -f
+@FISH_GUI@complete -c pw-equalizer -s d -l daemon -d 'Run in the background, with no interface'
+complete -c pw-equalizer -l status -d 'Show the current settings'
+complete -c pw-equalizer -l enable -d 'Switch the equalizer on'
+complete -c pw-equalizer -l disable -d 'Pass audio through untouched'
+complete -c pw-equalizer -l toggle -d 'Switch the equalizer on or off'
+complete -c pw-equalizer -l list-presets -d 'List the presets'
+complete -c pw-equalizer -l preset -x -a '(pw-equalizer --list-presets 2>/dev/null)' -d 'Load a preset'
+complete -c pw-equalizer -l gains -x -d 'Set all 15 bands'
+complete -c pw-equalizer -l file -r -F -d 'Set the bands from a file'
+complete -c pw-equalizer -l band -x -a "$settings" -d 'Set one band'
+complete -c pw-equalizer -l zero -x -a "$bands" -d 'Set one band to 0 dB'
+complete -c pw-equalizer -l save -x -a "$own" -d 'Save the bands as a preset'
+complete -c pw-equalizer -l delete -x -a "$own" -d 'Delete a preset of yours'
+complete -c pw-equalizer -l visualizer -x -a 'on off' -d 'Show the visualizer'
+complete -c pw-equalizer -l quit -d 'Stop the equalizer'
+complete -c pw-equalizer -s h -l help -d 'Show help'
+complete -c pw-equalizer -l version -d 'Show the version'
+complete -c pw-equalizer -l foreground -d 'With --daemon, do not detach'
+complete -c pw-equalizer -l no-smart -d 'Offer a plain sink'
+complete -c pw-equalizer -l target -x -d 'Node the plain sink plays to'

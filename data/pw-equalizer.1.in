@@ -1,0 +1,122 @@
+.TH PW\-EQUALIZER 1 "December 2026" "pw\-equalizer @PROJECT_VERSION@" "User Commands"
+.SH NAME
+pw\-equalizer \- 15\-band equalizer for PipeWire
+.SH SYNOPSIS
+.B pw\-equalizer
+.RI [ options ]
+.SH DESCRIPTION
+A background daemon equalizes what goes to the default output, and follows it
+when it changes. The interfaces start the daemon if needed, stay in step with
+each other, and leave it running when closed.
+.PP
+With no options, the terminal interface opens.
+.SH INTERFACES
+@MAN_GUI@.TP
+.BR \-d ", " \-\-daemon
+Run the equalizer in the background, with no interface.
+.SH SETTINGS
+These are carried out in the order given. An interface may follow them.
+.TP
+.B \-\-status
+Show whether the equalizer is enabled, the preset and the bands.
+.TP
+.BR \-\-enable ", " \-\-disable ", " \-\-toggle
+Switch the equalizer on, off, or between the two. When off, audio passes
+through untouched.
+.TP
+.B \-\-list\-presets
+List the presets.
+.TP
+.BI \-\-preset " NAME"
+Load a preset.
+.TP
+.BI \-\-gains " LIST"
+Set all 15 bands, for example 3,3,6,8,9,7,6,6,5,8,4,4,8,10,8.
+.TP
+.BI \-\-file " PATH"
+Set the bands from a file: 15 gains separated by commas, spaces or new lines,
+where # starts a comment, or a preset file.
+.TP
+.BI \-\-band " FREQ=DB"
+Set one band, for example 1k=\-2.5.
+.TP
+.BI \-\-zero " FREQ"
+Set one band to 0 dB.
+.TP
+.BI \-\-save " NAME"
+Save the bands as a preset of yours, replacing any of that name.
+.TP
+.BI \-\-delete " NAME"
+Delete one of your presets.
+.TP
+.BR "\-\-visualizer on" | off
+Show or hide the visualizer in the interfaces.
+.TP
+.B \-\-quit
+Stop the equalizer.
+.PP
+The bands, in Hz, are 25, 40, 63, 100, 160, 250, 400, 630, 1k, 1.6k, 2.5k, 4k,
+6.3k, 10k and 16k. Gains are in dB, from \-12 to 12.
+.SH OTHER OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show help.
+.TP
+.B \-\-version
+Show the version.
+.PP
+The following take effect when the daemon is started.
+.TP
+.B \-\-foreground
+With
+.BR \-\-daemon ,
+do not detach, for service managers.
+.TP
+.B \-\-no\-smart
+Do not attach to the default output; offer a plain sink.
+.TP
+.BI \-\-target " NODE"
+With
+.BR \-\-no\-smart ,
+the node the sink plays to.
+.SH KEYS
+In the terminal interface@MAN_KEYS@:
+.TP
+.BR Left " / " Right ", " h " / " l ", " Home " / " End
+Select a band.
+.TP
+.BR Up " / " Down ", " k " / " j
+Change the gain by 0.1 dB.
+.TP
+.BR PgUp " / " PgDn ", " K " / " J
+Change the gain by 1 dB. The mouse wheel changes it by 0.5 dB.
+.TP
+.B 0
+Set the band to 0 dB.
+.TP
+.B e
+Switch the equalizer on or off.
+.TP
+.B v
+Show or hide the visualizer.
+.TP
+.BR p ", " s ", " x
+Choose, save or delete a preset.
+.TP
+.B ?
+List the shortcuts.
+.TP
+.BR q ", " Esc
+Close. The equalizer keeps running.
+.SH FILES
+.TP
+.I ~/.config/pw\-equalizer/equalizer.conf
+The current settings.
+.TP
+.I ~/.config/pw\-equalizer/presets/
+Your presets.
+.SH SEE ALSO
+.BR pipewire (1),
+.BR wireplumber (1)
+.PP
+https://github.com/diljitht/pw\-equalizer

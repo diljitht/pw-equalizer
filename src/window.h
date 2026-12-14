@@ -27,6 +27,7 @@ private:
     void openPresets();
     void savePreset();
     void deletePreset();
+    void showShortcuts();
     bool confirm(const std::string &title, const std::string &question);
     bool key(const GdkEventKey &event);
     void drawCurve(cairo_t *cr);
@@ -41,6 +42,7 @@ private:
     GtkWidget *curve = nullptr, *enabled = nullptr, *status = nullptr, *notice = nullptr;
     GtkWidget *presetButton = nullptr, *presetLabel = nullptr, *presetMenu = nullptr;
     GtkWidget *removeButton = nullptr;
+    GtkWidget *visualizer = nullptr;
     GtkWidget *sliders[dsp::kBands] = {};
     GtkWidget *values[dsp::kBands] = {};
     GtkWidget *frequencies[dsp::kBands] = {};

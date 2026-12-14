@@ -4,6 +4,7 @@
 
 #include "canvas.h"
 #include "client.h"
+#include "shortcuts.h"
 
 #include <algorithm>
 #include <charconv>
@@ -87,7 +88,7 @@ public:
     void mouse(const MEVENT &event);
 
 private:
-    enum class Mode { Main, Presets, Name, Replace, Delete };
+    enum class Mode { Main, Presets, Name, Replace, Delete, Help };
 
     // Something on screen that reacts to the mouse
     struct Target {
@@ -108,6 +109,7 @@ private:
     void drawSliders(int top, int height);
     void drawPresetList();
     void drawDialog();
+    void drawHelp();
     void drawTooSmall();
     bool tooSmall() const { return COLS < kMinColumns || LINES < kMinLines; }
     std::vector<Item> footer();
@@ -230,6 +232,8 @@ void Tui::draw(bool force)
 
     if (mode == Mode::Presets)
         drawPresetList();
+    else if (mode == Mode::Help)
+        drawHelp();
     else if (mode != Mode::Main)
         drawDialog();
     canvas.present(force);
@@ -248,7 +252,7 @@ void Tui::drawTooSmall()
     auto centred = [](const Text &text) { return std::max(0, (COLS - length(text)) / 2); };
     for (const Line &line : lines)
         canvas.put(y++, centred(line.text), line.text, line.style);
-    place(y + 1, centred(U"[q Close]"), U"[q Close]", {col::yellow},
+    place(y + 1, centred(U"[Close]"), U"[Close]", {col::yellow},
           [this](Press p) { if (p == Press::Left) g_main_loop_quit(loop); });
 }
 
@@ -267,9 +271,9 @@ void Tui::drawHeader()
     const Client::Preset *selected = client.preset(s.preset);
     const bool own = selected && selected->own;
     const Text current = s.preset.empty() ? Text(U"Custom") : wide(s.preset);
-    const int room = std::clamp(COLS - 69, 8, 18);
+    const int room = std::clamp(COLS - 65, 8, 18);
     const Text combo = U" " + fit(current, room) + U" ▾ ";
-    const int width = 7 + length(combo) + 1 + 11 + 1 + 10;
+    const int width = 7 + length(combo) + 1 + 9 + 1 + 8;
     x = place(0, COLS - width - 1, U"Preset ", {col::comment});
     presetColumn = x;
     x = place(0, x, combo, {col::foreground, col::current}, [this](Press p) {
@@ -280,8 +284,8 @@ void Tui::drawHeader()
         else if (mode == Mode::Main)
             openPresets();
     });
-    x = place(0, x + 1, U"[s Save as]", {col::cyan}, press('s'));
-    place(0, x + 1, U"[x Delete]", {own ? col::red : col::comment}, press('x'));
+    x = place(0, x + 1, U"[Save as]", {col::cyan}, press('s'));
+    place(0, x + 1, U"[Delete]", {own ? col::red : col::comment}, press('x'));
 }
 
 // The requested frequency response, drawn with braille dots on a log scale
@@ -301,21 +305,37 @@ void Tui::drawCurve(int top, int height)
         canvas.put(top + rowOf(db), left, Text(width, U'─'), {col::current});
     }
 
-    // The live spectrum behind the curve: a bar in every other column, drawn
-    // with eighth blocks from the bottom up
+    // The live spectrum behind the curve: a bar in every other column, mirrored
+    // above and below 0 dB. `full` marks the cells a bar fills completely.
     const dsp::Levels &levels = client.spectrum();
-    std::vector<int> eighths(width, 0);
+    const int middle = height / 2;           // the height is odd
+    std::vector<bool> full(size_t(width) * height, false);
     for (int c = 0; c < width; c += 2) {
         const int from = c * dsp::kBars / width;
         const int to = std::max(from + 1, std::min(dsp::kBars, (c + 2) * dsp::kBars / width));
         float level = 0;
         for (int i = from; i < to; i++)
             level = std::max(level, levels[i]);
-        eighths[c] = int(std::lround(level * height * 8));
-        for (int row = 0; row < height; row++) {
-            const int part = std::min(8, eighths[c] - (height - 1 - row) * 8);
-            if (part > 0)
-                canvas.put(top + row, left + c, Text(1, char32_t(0x2580 + part)), {col::spectrum});
+        const int half = int(std::lround(level * height * 4)); // eighths each way
+        if (half <= 0)
+            continue;
+        canvas.put(top + middle, left + c, half >= 4 ? U"█" : U"━", {col::spectrum});
+        full[size_t(middle) * width + c] = half >= 4;
+        for (int d = 1; d <= middle; d++) {
+            const int part = std::min(8, half - 4 - (d - 1) * 8);
+            if (part <= 0)
+                break;
+            // upwards: a lower block; downwards: the same shape cut out of a
+            // cell in the bar's colour, as there are no upper eighth blocks
+            canvas.put(top + middle - d, left + c, Text(1, char32_t(0x2580 + part)),
+                       {col::spectrum});
+            if (part == 8)
+                canvas.put(top + middle + d, left + c, U"█", {col::spectrum});
+            else
+                canvas.put(top + middle + d, left + c, Text(1, char32_t(0x2588 - part)),
+                           {col::background, col::spectrum});
+            full[size_t(middle - d) * width + c] = part == 8;
+            full[size_t(middle + d) * width + c] = part == 8;
         }
     }
 
@@ -340,9 +360,9 @@ void Tui::drawCurve(int top, int height)
         for (int c = 0; c < width; c++)
             if (const int v = cells[size_t(row) * width + c]) {
                 // where the curve crosses a full bar, keep the bar behind it
-                const bool full = eighths[c] >= (height - row) * 8;
+                const bool behind = full[size_t(row) * width + c];
                 canvas.put(top + row, left + c, Text(1, char32_t(0x2800 + v)),
-                           {colour, full ? col::spectrum : col::background});
+                           {colour, behind ? col::spectrum : col::background});
             }
 }
 
@@ -407,9 +427,13 @@ std::vector<Tui::Item> Tui::footer()
         shown.resize(COLS - 2);
     if (!shown.empty())
         items.push_back({shown, {col::orange, col::current, true}, {}});
-    items.push_back({U"[0 Zero band]", key, press('0'), 3, !shown.empty()});
-    items.push_back({U"[q Close]", key, press('q')});
-    items.push_back({U"←→ band  ↑↓ gain", {col::comment, col::current}, {}, 2});
+    const bool visualizer = client.state().params.visualizer;
+    items.push_back({visualizer ? U"[✓] Visualizer" : U"[ ] Visualizer",
+                     {visualizer ? col::green : col::comment, col::current}, press('v'), 3,
+                     !shown.empty()});
+    items.push_back({U"[Zero band]", key, press('0'), 3});
+    items.push_back({U"[Close]", key, press('q'), 3});
+    items.push_back({U"[Shortcuts]", {col::cyan, col::current}, press('?'), 3});
     return items;
 }
 
@@ -439,12 +463,28 @@ void Tui::drawPresetList()
                   }
               });
     }
-    place(y + rows + 1, x + 2, U"[Esc Back]", {col::cyan, col::current},
+    place(y + rows + 1, x + 2, U"[Back]", {col::cyan, col::current},
           [this](Press p) { if (p == Press::Left) mode = Mode::Main; });
     if (first > 0)
         canvas.put(y, x + width - 4, U"▲", {col::purple, col::current});
     if (first + rows < count)
         canvas.put(y + rows + 2, x + width - 4, U"▼", {col::purple, col::current});
+}
+
+void Tui::drawHelp()
+{
+    const int rows = int(std::size(kShortcuts));
+    const int width = 46, height = rows + 4;
+    const int x = (COLS - width) / 2, y = std::max(0, (LINES - height) / 2);
+    targets.clear();
+    box(y, x, height, width);
+    canvas.put(y + 1, x + 2, U"Shortcuts", {col::purple, col::current, true});
+    for (int i = 0; i < rows; i++) {
+        canvas.put(y + 2 + i, x + 3, wide(kShortcuts[i].keys), {col::yellow, col::current});
+        canvas.put(y + 2 + i, x + 21, wide(kShortcuts[i].action), {col::foreground, col::current});
+    }
+    place(y + rows + 2, x + 2, U"[Close]", {col::cyan, col::current, true},
+          [this](Press p) { if (p == Press::Left) mode = Mode::Main; });
 }
 
 void Tui::drawDialog()
@@ -461,9 +501,9 @@ void Tui::drawDialog()
         const Text tail = length(name) > room - 1 ? name.substr(name.size() - (room - 1)) : name;
         canvas.put(y + 3, x + 2, fit(U" " + tail + U"▏", room + 2),
                    {col::foreground, col::background});
-        int at = place(y + 5, x + 2, U"[Enter Save]", button,
+        int at = place(y + 5, x + 2, U"[Save]", button,
                        [this](Press p) { if (p == Press::Left) saveName(); });
-        place(y + 5, at + 2, U"[Esc Cancel]", button,
+        place(y + 5, at + 2, U"[Cancel]", button,
               [this](Press p) { if (p == Press::Left) mode = Mode::Main; });
     } else {
         const bool replace = mode == Mode::Replace;
@@ -471,9 +511,9 @@ void Tui::drawDialog()
                    {col::purple, col::current, true});
         const Text verb = replace ? U"Replace" : U"Delete";
         canvas.put(y + 3, x + 2, fit(verb + U" \"" + name + U"\"?", width - 4), text);
-        int at = place(y + 5, x + 2, U"[y Yes]", {col::red, col::current, true},
+        int at = place(y + 5, x + 2, U"[Yes]", {col::red, col::current, true},
                        [this](Press p) { if (p == Press::Left) confirm(true); });
-        place(y + 5, at + 2, U"[n No]", button,
+        place(y + 5, at + 2, U"[No]", button,
               [this](Press p) { if (p == Press::Left) confirm(false); });
     }
 }
@@ -539,6 +579,10 @@ void Tui::key(int code, bool special)
         return;
     }
     switch (mode) {
+    case Mode::Help:
+        if (code == kEscape || code == 'q' || code == '?' || code == '\n' || code == '\r')
+            mode = Mode::Main;
+        break;
     case Mode::Main:
         mainKey(code);
         break;
@@ -604,6 +648,9 @@ void Tui::mainKey(int code)
     case KEY_NPAGE: case 'J': setGain(band, p.gains[band] - 1); break;
     case '0': setGain(band, 0); break;
     case ' ': client.toggle(); break;
+    case 'v': client.change([](dsp::Params &s) { s.visualizer = !s.visualizer; }); break;
+    case '?': mode = Mode::Help; break;
+    case KEY_F(1): mode = Mode::Help; break;
     case 'p': openPresets(); break;
     case 's':
         mode = Mode::Name;

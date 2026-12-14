@@ -61,6 +61,8 @@ Object toJson(const dsp::Params &p, const dsp::Params *b)
     JsonObject *j = o.get();
     if (!b || b->master != p.master)
         json_object_set_boolean_member(j, "master", p.master);
+    if (!b || b->visualizer != p.visualizer)
+        json_object_set_boolean_member(j, "visualizer", p.visualizer);
     if (!b || b->gains != p.gains) {
         JsonArray *gains = json_array_new();
         for (double g : p.gains)
@@ -75,6 +77,8 @@ void apply(JsonObject *j, dsp::Params &p)
     auto has = [j](const char *key) { return json_object_has_member(j, key); };
     if (has("master"))
         p.master = json_object_get_boolean_member(j, "master");
+    if (has("visualizer"))
+        p.visualizer = json_object_get_boolean_member(j, "visualizer");
     if (has("gains")) {
         JsonArray *gains = json_object_get_array_member(j, "gains");
         if (gains && json_array_get_length(gains) == dsp::kBands)

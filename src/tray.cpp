@@ -53,7 +53,7 @@ Tray::Tray(Client &client) : client(client)
     enabled = item("object-select-symbolic", "Enabled", [](Tray &t) { t.client.toggle(); });
     presets = item("view-list-symbolic", "Preset", [](Tray &) {});
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    item("window-new-symbolic", "Show window", [](Tray &t) { t.showWindow(); });
+    item("pw-equalizer", "Show window", [](Tray &t) { t.showWindow(); });
     item("window-close-symbolic", "Close tray icon", [](Tray &) { gtk_main_quit(); });
     refresh();
     gtk_widget_show_all(menu);

@@ -35,7 +35,9 @@ public:
 
     const State &state() const { return current; }
     const dsp::Levels &spectrum() const { return levels; }
-    void watchSpectrum(bool on);
+    // Call with true while the levels can be seen; they only arrive if the
+    // visualizer is also switched on.
+    void watchSpectrum(bool visible);
     const Preset *preset(const std::string &name) const;
 
     // Edits the settings and sends what changed.
@@ -51,10 +53,12 @@ public:
 private:
     void request(const char *command, const protocol::Object &message = protocol::object());
     void read(const std::string &line);
+    void syncSpectrum();
 
     std::unique_ptr<protocol::Lines> lines;
     State current;
     dsp::Levels levels{};
+    bool visible = false, watching = false;
     int sent = 0, acked = -1;
     std::string error;
 };

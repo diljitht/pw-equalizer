@@ -2,6 +2,7 @@
 #include "window.h"
 
 #include "canvas.h" // the colours shared with the terminal interface
+#include "shortcuts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,6 +55,7 @@ button.danger label { color: @red; }
 button.dim label { color: @comment; }
 checkbutton label { color: @fg; font-weight: bold; }
 checkbutton.off label { color: @red; }
+checkbutton.option label { color: @fg; font-weight: normal; }
 checkbutton check { background: @current; border: 1px solid @comment; box-shadow: none;
                     color: @green; -gtk-icon-shadow: none; }
 checkbutton check:checked { border-color: @green; }
@@ -77,6 +79,7 @@ scale.off highlight { background: @comment; }
 .status { color: @green; }
 .notice { color: @orange; font-weight: bold; }
 .selected { color: @pink; font-weight: bold; }
+.keys { color: @yellow; }
 )";
     const std::pair<const char *, unsigned> names[] = {
         {"@bg", col::background}, {"@current", col::current}, {"@fg", col::foreground},
@@ -105,14 +108,12 @@ static GtkWidget *label(const char *text, const char *style = nullptr)
     return l;
 }
 
-static GtkWidget *button(const char *text, const char *style, const char *tip = nullptr)
+static GtkWidget *button(const char *text, const char *style)
 {
     GtkWidget *b = gtk_button_new_with_label(text);
     gtk_widget_set_can_focus(b, FALSE);
     if (style)
         addClass(b, style);
-    if (tip)
-        gtk_widget_set_tooltip_text(b, tip);
     return b;
 }
 
@@ -157,19 +158,17 @@ void Window::build()
     GtkWidget *top = row();
     enabled = gtk_check_button_new_with_label("Enabled");
     gtk_widget_set_can_focus(enabled, FALSE);
-    gtk_widget_set_tooltip_text(enabled, "Space");
     start(top, enabled);
     status = label("", "status");
     gtk_label_set_xalign(GTK_LABEL(status), 0);
     gtk_label_set_ellipsize(GTK_LABEL(status), PANGO_ELLIPSIZE_END);
     gtk_box_pack_start(GTK_BOX(top), status, TRUE, TRUE, 8);
-    removeButton = button("x Delete", "danger");
+    removeButton = button("Delete", "danger");
     end(top, removeButton);
-    GtkWidget *saveButton = button("s Save as", nullptr);
+    GtkWidget *saveButton = button("Save as", nullptr);
     end(top, saveButton);
     presetButton = gtk_menu_button_new();
     gtk_widget_set_can_focus(presetButton, FALSE);
-    gtk_widget_set_tooltip_text(presetButton, "p");
     addClass(presetButton, "plain");
     presetLabel = label("");
     gtk_label_set_xalign(GTK_LABEL(presetLabel), 0);
@@ -184,11 +183,16 @@ void Window::build()
 
     // bottom bar, as in the terminal
     GtkWidget *bottom = row(true);
-    GtkWidget *zero = button("0 Zero band", "key");
-    GtkWidget *closeButton = button("q Close", "key");
+    visualizer = gtk_check_button_new_with_label("Visualizer");
+    gtk_widget_set_can_focus(visualizer, FALSE);
+    addClass(visualizer, "option");
+    GtkWidget *zero = button("Zero band", "key");
+    GtkWidget *closeButton = button("Close", "key");
+    GtkWidget *shortcuts = button("Shortcuts", nullptr);
+    start(bottom, visualizer);
     start(bottom, zero);
     start(bottom, closeButton);
-    start(bottom, label("←→ band  ↑↓ gain", "comment"));
+    end(bottom, shortcuts);
     notice = label("", "notice");
     gtk_label_set_xalign(GTK_LABEL(notice), 0);
     gtk_label_set_line_wrap(GTK_LABEL(notice), TRUE);
@@ -295,6 +299,16 @@ void Window::build()
     clicked(removeButton, [](Window &w) { w.deletePreset(); });
     clicked(zero, [](Window &w) { w.setGain(w.band, 0); });
     clicked(closeButton, [](Window &w) { gtk_window_close(GTK_WINDOW(w.widget)); });
+    clicked(shortcuts, [](Window &w) { w.showShortcuts(); });
+    g_signal_connect(visualizer, "toggled", G_CALLBACK(+[](GtkToggleButton *b, gpointer self) {
+                         auto *w = static_cast<Window *>(self);
+                         if (w->updating)
+                             return;
+                         const bool on = gtk_toggle_button_get_active(b);
+                         w->client.change([on](dsp::Params &p) { p.visualizer = on; });
+                         w->refresh();
+                     }),
+                     this);
 
     g_signal_connect(enabled, "toggled", G_CALLBACK(+[](GtkToggleButton *b, gpointer self) {
                          auto *w = static_cast<Window *>(self);
@@ -349,6 +363,8 @@ bool Window::key(const GdkEventKey &e)
     case GDK_KEY_0: case GDK_KEY_KP_0: setGain(band, 0); break;
     case GDK_KEY_space: client.toggle(); break;
     case GDK_KEY_p: openPresets(); break;
+    case GDK_KEY_v: client.change([](dsp::Params &p) { p.visualizer = !p.visualizer; }); break;
+    case GDK_KEY_question: case GDK_KEY_F1: showShortcuts(); break;
     case GDK_KEY_s: savePreset(); break;
     case GDK_KEY_x: deletePreset(); break;
     case GDK_KEY_q: case GDK_KEY_Escape: gtk_window_close(GTK_WINDOW(widget)); return true;
@@ -398,12 +414,13 @@ void Window::drawCurve(cairo_t *cr)
     }
     g_object_unref(text);
 
+    // bars mirrored above and below 0 dB
     const double step = (right - left) / dsp::kBars;
     colour(cr, col::spectrum);
-    for (int i = 0; i < dsp::kBars; i++) {
+    for (int i = 0; p.visualizer && i < dsp::kBars; i++) {
         const double h = client.spectrum()[i] * (bottom - top);
         if (h >= 1)
-            cairo_rectangle(cr, left + i * step + 1, bottom - h, std::max(1.0, step - 2), h);
+            cairo_rectangle(cr, left + i * step + 1, yOf(0) - h / 2, std::max(1.0, step - 2), h);
     }
     cairo_fill(cr);
 
@@ -451,6 +468,7 @@ void Window::refresh()
         gtk_widget_show_all(presetMenu);
     }
 
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(visualizer), p.visualizer);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(enabled), p.master);
     gtk_button_set_label(GTK_BUTTON(enabled), p.master ? "Enabled" : "Disabled");
     setClass(enabled, "off", !p.master);
@@ -499,8 +517,8 @@ void Window::openPresets()
 bool Window::confirm(const std::string &title, const std::string &question)
 {
     GtkWidget *dialog = gtk_dialog_new_with_buttons(title.c_str(), GTK_WINDOW(widget),
-                                                    GTK_DIALOG_MODAL, "y Yes", GTK_RESPONSE_YES,
-                                                    "n No", GTK_RESPONSE_NO, nullptr);
+                                                    GTK_DIALOG_MODAL, "Yes", GTK_RESPONSE_YES,
+                                                    "No", GTK_RESPONSE_NO, nullptr);
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     gtk_container_set_border_width(GTK_CONTAINER(content), 14);
     gtk_container_add(GTK_CONTAINER(content), label(question.c_str()));
@@ -522,8 +540,8 @@ bool Window::confirm(const std::string &title, const std::string &question)
 void Window::savePreset()
 {
     GtkWidget *dialog = gtk_dialog_new_with_buttons("Save preset", GTK_WINDOW(widget),
-                                                    GTK_DIALOG_MODAL, "Esc Cancel",
-                                                    GTK_RESPONSE_CANCEL, "Enter Save",
+                                                    GTK_DIALOG_MODAL, "Cancel",
+                                                    GTK_RESPONSE_CANCEL, "Save",
                                                     GTK_RESPONSE_OK, nullptr);
     gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_OK);
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
@@ -561,6 +579,38 @@ void Window::deletePreset()
     const std::string name = selected->name;
     if (confirm("Delete preset", "Delete \"" + name + "\"?"))
         client.deletePreset(name);
+}
+
+void Window::showShortcuts()
+{
+    GtkWidget *dialog = gtk_dialog_new_with_buttons("Shortcuts", GTK_WINDOW(widget),
+                                                    GTK_DIALOG_MODAL, "Close",
+                                                    GTK_RESPONSE_CLOSE, nullptr);
+    GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    gtk_container_set_border_width(GTK_CONTAINER(content), 14);
+    GtkWidget *grid = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 24);
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 4);
+    int row = 0;
+    for (const Shortcut &shortcut : kShortcuts) {
+        GtkWidget *keys = label(shortcut.keys, "keys"), *action = label(shortcut.action);
+        gtk_label_set_xalign(GTK_LABEL(keys), 0);
+        gtk_label_set_xalign(GTK_LABEL(action), 0);
+        gtk_grid_attach(GTK_GRID(grid), keys, 0, row, 1, 1);
+        gtk_grid_attach(GTK_GRID(grid), action, 1, row++, 1, 1);
+    }
+    gtk_container_add(GTK_CONTAINER(content), grid);
+    g_signal_connect(dialog, "key-press-event",
+                     G_CALLBACK(+[](GtkWidget *d, GdkEventKey *e, gpointer) -> gboolean {
+                         if (e->keyval != GDK_KEY_q && e->keyval != GDK_KEY_question)
+                             return FALSE;
+                         gtk_dialog_response(GTK_DIALOG(d), GTK_RESPONSE_CLOSE);
+                         return TRUE;
+                     }),
+                     nullptr);
+    gtk_widget_show_all(content);
+    gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
 }
 
 void Window::present()

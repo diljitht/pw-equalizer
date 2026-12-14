@@ -112,7 +112,8 @@ int takes(const std::string &option)
     for (const char *o : {"--status", "--list-presets", "--enable", "--disable", "--toggle"})
         if (option == o)
             return 0;
-    for (const char *o : {"--preset", "--gains", "--file", "--band", "--zero", "--save", "--delete"})
+    for (const char *o : {"--preset", "--gains", "--file", "--band", "--zero", "--save", "--delete",
+                          "--visualizer"})
         if (option == o)
             return 1;
     return -1;
@@ -129,6 +130,14 @@ bool parse(const std::string &option, const std::string &value, Action &a, std::
     else if (option == "--preset") a.kind = Action::Preset;
     else if (option == "--save") a.kind = Action::Save;
     else if (option == "--delete") a.kind = Action::Delete;
+    else if (option == "--visualizer") {
+        a.kind = Action::Visualizer;
+        a.on = value == "on";
+        if (value != "on" && value != "off") {
+            error = "--visualizer needs on or off";
+            return false;
+        }
+    }
     else if (option == "--gains") {
         a.kind = Action::Gains;
         return toGains(value, a.gains, error);
@@ -158,13 +167,14 @@ bool changes(const Action &action)
 
 static void printStatus(const Client::State &s)
 {
-    std::printf("Equalizer: %s\n", s.params.master ? "enabled" : "disabled");
-    std::printf("Status:    %s\n", s.status.c_str());
-    std::printf("Preset:    %s\n", s.preset.empty() ? "Custom" : s.preset.c_str());
+    std::printf("Equalizer:  %s\n", s.params.master ? "enabled" : "disabled");
+    std::printf("Status:     %s\n", s.status.c_str());
+    std::printf("Visualizer: %s\n", s.params.visualizer ? "on" : "off");
+    std::printf("Preset:     %s\n", s.preset.empty() ? "Custom" : s.preset.c_str());
     std::string gains;
     for (int i = 0; i < dsp::kBands; i++)
         gains += (i ? "," : "") + number(s.params.gains[i]);
-    std::printf("Gains:     %s\n\n", gains.c_str());
+    std::printf("Gains:      %s\n\n", gains.c_str());
     for (int i = 0; i < dsp::kBands; i++)
         std::printf("  %5s Hz  %6s dB\n", number(dsp::kFreqs[i]).c_str(),
                     number(s.params.gains[i]).c_str());
@@ -193,6 +203,9 @@ bool run(const Action &a, Client &client, bool connected, std::string &error)
         break;
     case Action::Toggle:
         client.toggle();
+        break;
+    case Action::Visualizer:
+        client.change([&](dsp::Params &p) { p.visualizer = a.on; });
         break;
     case Action::Preset:
         client.loadPreset(a.name);

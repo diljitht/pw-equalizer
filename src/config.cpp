@@ -58,6 +58,7 @@ bool load(const std::string &path, dsp::Params &p)
             value = value.substr(1, value.size() - 2);
 
         if (key == "master_enable") p.master = value == "true";
+        else if (key == "visualizer") p.visualizer = value == "true";
         else if (key == "tone_eq") {
             // 15 frequencies followed by 15 gains
             std::vector<std::string> fields;
@@ -102,6 +103,7 @@ bool save(const std::string &path, const dsp::Params &p)
                              + "\nmaster_limrelease=" + format(dsp::kLimiterRelease)
                              + "\nmaster_limthreshold=" + format(dsp::kLimiterThreshold)
                              + "\nmaster_postgain=0"
+                             + "\nvisualizer=" + flag(p.visualizer)
                              + "\ntone_enable=true"
                              + "\ntone_eq=" + eq
                              + "\ntone_filtertype=0\ntone_interpolation=0\n";

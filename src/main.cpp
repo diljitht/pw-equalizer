@@ -39,6 +39,7 @@ static const char *usage =
     "      --zero FREQ       set one band to 0 dB\n"
     "      --save NAME       save the bands as a preset of yours (replaces it)\n"
     "      --delete NAME     delete one of your presets\n"
+    "      --visualizer on|off  show the visualizer in the interfaces\n"
     "      --quit            stop the equalizer\n"
     "\n"
     "Bands, in Hz: 25 40 63 100 160 250 400 630 1k 1.6k 2.5k 4k 6.3k 10k 16k.\n"

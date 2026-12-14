@@ -106,6 +106,7 @@ void Client::change(const std::function<void(dsp::Params &)> &edit)
     const protocol::Object message = protocol::object();
     json_object_set_object_member(message.get(), "params", json_object_ref(changes.get()));
     request("set", message);
+    syncSpectrum();
 }
 
 void Client::setGain(int band, double db)
@@ -121,6 +122,15 @@ void Client::deletePreset(const std::string &name) { request("delete", named(nam
 void Client::toggle() { request("toggle"); }
 void Client::watchSpectrum(bool on)
 {
+    visible = on;
+    syncSpectrum();
+}
+void Client::syncSpectrum()
+{
+    const bool on = visible && current.params.visualizer;
+    if (on == watching)
+        return;
+    watching = on;
     levels = {};
     const protocol::Object message = protocol::object();
     json_object_set_boolean_member(message.get(), "on", on);
@@ -168,6 +178,7 @@ void Client::read(const std::string &line)
             current.preset = protocol::text(m, "preset");
             protocol::apply(json_object_get_object_member(m.get(), "params"), current.params);
         }
+        syncSpectrum();
         if (onUpdate)
             onUpdate();
     }

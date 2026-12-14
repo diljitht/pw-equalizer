@@ -48,11 +48,13 @@ sliders. They take the same keys and mouse actions. The terminal needs at least
 |---|---|---|
 | Select a band | Left / Right (`h` / `l`), Home / End | click its slider |
 | Change a band | Up / Down (0.1 dB), PgUp / PgDn (1 dB) | click or drag, scroll (0.5 dB) |
-| Set a band to 0 dB | `0` | click "0 Zero band" |
+| Set a band to 0 dB | `0` | click "Zero band" |
 | Enable, disable | space | click the check box |
 | Presets | `p`, then arrows and Enter | click the preset box, then a preset |
 | Save, delete a preset | `s`, `x` | click the button |
-| Close | `q`, Esc | click "q Close" |
+| Visualizer on, off | `v` | click the check box |
+| List of shortcuts | `?` | click "Shortcuts" |
+| Close | `q`, Esc | click "Close" |
 
 The tray menu shows whether the equalizer is enabled (click to switch), lists the
 presets, and opens the window.
@@ -72,6 +74,7 @@ order given.
     pw-equalizer --zero 63
     pw-equalizer --save "My preset"
     pw-equalizer --delete "My preset"
+    pw-equalizer --visualizer off         # on | off
     pw-equalizer --quit                   # stop the equalizer
 
 Gains are in dB, from -12 to 12, for 25, 40, 63, 100, 160, 250, 400, 630, 1k,

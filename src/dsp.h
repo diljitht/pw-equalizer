@@ -42,6 +42,7 @@ private:
 struct Params {
     bool master = true;                      // off: untouched passthrough
     std::array<double, kBands> gains{};      // dB
+    bool visualizer = true;                  // shown by the interfaces; not audio
 };
 
 // Interpolated (PCHIP) EQ target curve, exactly as JamesDSP builds it.

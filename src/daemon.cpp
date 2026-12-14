@@ -172,8 +172,10 @@ std::string Daemon::loadPreset(const std::string &name)
     for (const std::string &user : config::userPresets()) {
         if (casefold(user) != casefold(name))
             continue;
+        const bool visualizer = params.visualizer; // not part of a preset
         if (!config::load(config::presetPath(user), params))
             return "That preset has no equalizer settings.";
+        params.visualizer = visualizer;
         selected = user;
         changed();
         return {};

@@ -441,7 +441,7 @@ void Window::refresh()
 
     std::vector<std::string> names;
     for (const Client::Preset &preset : state.presets)
-        names.push_back(preset.user ? preset.name + "  (yours)" : preset.name);
+        names.push_back(preset.own ? preset.name + "  (yours)" : preset.name);
     if (names != listed) {
         listed = names;
         GList *old = gtk_container_get_children(GTK_CONTAINER(presetMenu));
@@ -465,7 +465,7 @@ void Window::refresh()
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(visualizer), p.visualizer);
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(enabled), p.master);
     setClass(enabled, "off", !p.master);
-    const bool warning = state.status.starts_with("Error") || state.status.starts_with("JamesDSP");
+    const bool warning = state.status.starts_with("Error");
     const std::string shown = !message.empty() ? message : warning ? state.status : std::string();
     gtk_label_set_text(GTK_LABEL(notice), shown.c_str());
     gtk_widget_set_visible(notice, !shown.empty());

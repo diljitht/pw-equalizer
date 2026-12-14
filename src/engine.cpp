@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <set>
 
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
@@ -15,17 +14,15 @@ struct Engine::Impl {
     pw_thread_loop *loop = nullptr;
     pw_context *context = nullptr;
     pw_core *core = nullptr;
-    pw_registry *registry = nullptr;
     pw_stream *capture = nullptr;            // the sink applications play into
     pw_stream *playback = nullptr;           // equalized audio to the device
-    spa_hook coreListener{}, registryListener{}, captureListener{}, playbackListener{};
+    spa_hook coreListener{}, captureListener{}, playbackListener{};
 
     // guarded by the thread loop lock
     dsp::Params params;
     double rate = 48000;
     Status status = Status::Connecting;
     std::string message;
-    std::set<uint32_t> jamesdspNodes;
 
     dsp::Processor processor;
     // what was last played, for the visualiser; written by the audio thread
@@ -57,26 +54,6 @@ void onCoreError(void *data, uint32_t id, int, int res, const char *message)
         d->fail("Lost the connection to PipeWire");
     else
         pw_log_warn("error on object %u: %s", id, message);
-}
-
-void onGlobal(void *data, uint32_t id, uint32_t, const char *type, uint32_t,
-              const spa_dict *props)
-{
-    auto *d = static_cast<Engine::Impl *>(data);
-    if (!props || std::strcmp(type, PW_TYPE_INTERFACE_Node) != 0)
-        return;
-    const char *name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
-    if (name && std::strstr(name, "jamesdsp")) {
-        d->jamesdspNodes.insert(id);
-        d->changed();
-    }
-}
-
-void onGlobalRemove(void *data, uint32_t id)
-{
-    auto *d = static_cast<Engine::Impl *>(data);
-    if (d->jamesdspNodes.erase(id))
-        d->changed();
 }
 
 void onStateChanged(void *data, pw_stream_state, pw_stream_state state, const char *error)
@@ -171,15 +148,6 @@ pw_core_events makeCoreEvents()
     return e;
 }
 
-pw_registry_events makeRegistryEvents()
-{
-    pw_registry_events e{};
-    e.version = PW_VERSION_REGISTRY_EVENTS;
-    e.global = onGlobal;
-    e.global_remove = onGlobalRemove;
-    return e;
-}
-
 pw_stream_events makeStreamEvents(void (*process)(void *))
 {
     pw_stream_events e{};
@@ -191,7 +159,6 @@ pw_stream_events makeStreamEvents(void (*process)(void *))
 }
 
 const pw_core_events coreEvents = makeCoreEvents();
-const pw_registry_events registryEvents = makeRegistryEvents();
 const pw_stream_events captureEvents = makeStreamEvents(onCaptureProcess);
 const pw_stream_events playbackEvents = makeStreamEvents(onPlaybackProcess);
 
@@ -230,8 +197,6 @@ Engine::Engine(const Options &options, std::function<void()> onChange)
         return;
     }
     pw_core_add_listener(d->core, &d->coreListener, &coreEvents, d.get());
-    d->registry = pw_core_get_registry(d->core, PW_VERSION_REGISTRY, 0);
-    pw_registry_add_listener(d->registry, &d->registryListener, &registryEvents, d.get());
 
     const char *name = d->options.name.c_str();
     const std::string outputName = d->options.name + ".output";
@@ -287,8 +252,6 @@ Engine::~Engine()
         pw_stream_destroy(d->playback);
     if (d->capture)
         pw_stream_destroy(d->capture);
-    if (d->registry)
-        pw_proxy_destroy(reinterpret_cast<pw_proxy *>(d->registry));
     if (d->core)
         pw_core_disconnect(d->core);
     pw_context_destroy(d->context);
@@ -315,7 +278,7 @@ uint64_t Engine::recent(std::array<float, dsp::kWindow> &samples) const
 Engine::State Engine::state() const
 {
     pw_thread_loop_lock(d->loop);
-    State s{d->status, d->message, d->rate, !d->jamesdspNodes.empty()};
+    State s{d->status, d->message, d->rate};
     pw_thread_loop_unlock(d->loop);
     return s;
 }

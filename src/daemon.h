@@ -26,15 +26,18 @@ private:
     void accept();
     void handle(Peer &peer, const protocol::Object &message);
     std::string loadPreset(const std::string &name); // returns an error or nothing
-    std::string savePreset(const std::string &name);
+    std::string savePreset(std::string name);
     std::string deletePreset(const std::string &name);
     void changed();
+    void startEngine();
+    void engineChanged();
     void sendState(Peer &peer);
     void broadcast();
     void watchSpectrum();
     bool sendSpectrum();                     // false once nobody wants it
 
     GMainLoop *loop;
+    Engine::Options options;
     dsp::Params params;
     std::unique_ptr<Engine> engine;
     std::unique_ptr<dsp::Analyser> analyser;
@@ -47,4 +50,5 @@ private:
     std::string selected;                    // preset last loaded or saved
     int server = -1;
     unsigned serverSource = 0, applySource = 0, saveSource = 0, spectrumSource = 0;
+    unsigned retrySource = 0;
 };

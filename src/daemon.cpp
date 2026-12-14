@@ -4,6 +4,7 @@
 #include "config.h"
 #include "presets.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -45,32 +46,61 @@ static std::string casefold(const std::string &s)
     return result;
 }
 
-Daemon::Daemon(const Engine::Options &options, GMainLoop *loop) : loop(loop)
+Daemon::Daemon(const Engine::Options &options, GMainLoop *loop) : loop(loop), options(options)
 {
-    // First run: take over whatever JamesDSP is currently set to.
-    if (!config::load(settingsPath(), params)) {
-        config::load(config::jamesdspDir() + "/audio.conf", params);
+    if (!config::load(settingsPath(), params))
         config::save(settingsPath(), params);
+    // show a saved preset as current if the settings still match it
+    for (const std::string &name : config::userPresets()) {
+        std::array<double, dsp::kBands> gains;
+        if (config::loadGains(config::presetPath(name), gains) && gains == params.gains) {
+            selected = name;
+            break;
+        }
     }
+    startEngine();                           // no FFT is being planned after this
+    analyser = std::make_unique<dsp::Analyser>();
+}
 
+void Daemon::startEngine()
+{
     engine = std::make_unique<Engine>(options, [this] {
         // from the PipeWire thread: hand over to the main loop
-        g_idle_add_once([](gpointer self) { static_cast<Daemon *>(self)->broadcast(); }, this);
+        g_idle_add_once([](gpointer self) { static_cast<Daemon *>(self)->engineChanged(); }, this);
     });
-    engine->apply(params);                   // no FFT is being planned after this
-    analyser = std::make_unique<dsp::Analyser>();
+    engine->apply(params);
+}
+
+// A lost connection (PipeWire restarting, or not yet up) is tried again.
+void Daemon::engineChanged()
+{
+    if (!retrySource && engine->state().status == Engine::Status::Error) {
+        retrySource = g_timeout_add_seconds(
+            2,
+            [](gpointer self) -> gboolean {
+                auto *d = static_cast<Daemon *>(self);
+                d->retrySource = 0;
+                d->engine.reset();
+                d->heard = 0;
+                d->startEngine();
+                d->broadcast();
+                return G_SOURCE_REMOVE;
+            },
+            this);
+    }
+    broadcast();
 }
 
 Daemon::~Daemon()
 {
     engine.reset();
     config::save(settingsPath(), params);
-    for (unsigned source : {serverSource, applySource, saveSource, spectrumSource})
+    for (unsigned source : {serverSource, applySource, saveSource, spectrumSource, retrySource})
         if (source)
             g_source_remove(source);
-    peers.clear();
     if (server >= 0)
-        ::close(server);
+        ::close(server);                     // no newcomers while we leave
+    peers.clear();
 }
 
 bool Daemon::listen()
@@ -163,28 +193,33 @@ void Daemon::handle(Peer &peer, const protocol::Object &message)
 
 std::string Daemon::loadPreset(const std::string &name)
 {
+    // a preset holds the band gains only: it does not switch anything on or off
     if (const BuiltinPreset *p = builtin(name)) {
-        params.gains = p->gains;             // only the band gains, as in JamesDSP
+        params.gains = p->gains;
         selected = p->name;
         changed();
         return {};
     }
-    for (const std::string &user : config::userPresets()) {
-        if (casefold(user) != casefold(name))
-            continue;
-        const bool visualizer = params.visualizer; // not part of a preset
-        if (!config::load(config::presetPath(user), params))
-            return "That preset has no equalizer settings.";
-        params.visualizer = visualizer;
-        selected = user;
-        changed();
-        return {};
-    }
-    return "No preset is called \"" + name + "\".";
+    // the exact name first, as two may differ only in case
+    const std::vector<std::string> names = config::userPresets();
+    auto found = std::find(names.begin(), names.end(), name);
+    if (found == names.end())
+        found = std::find_if(names.begin(), names.end(), [&](const std::string &user) {
+            return casefold(user) == casefold(name);
+        });
+    if (found == names.end())
+        return "No preset is called \"" + name + "\".";
+    if (!config::loadGains(config::presetPath(*found), params.gains))
+        return "That preset has no equalizer settings.";
+    selected = *found;
+    changed();
+    return {};
 }
 
-std::string Daemon::savePreset(const std::string &name)
+std::string Daemon::savePreset(std::string name)
 {
+    const size_t first = name.find_first_not_of(' '), last = name.find_last_not_of(' ');
+    name = first == std::string::npos ? "" : name.substr(first, last - first + 1);
     if (name.empty() || name.find('/') != std::string::npos || name[0] == '.'
         || !g_utf8_validate(name.c_str(), -1, nullptr))
         return "Preset names cannot be empty, contain / or start with a dot.";
@@ -199,10 +234,11 @@ std::string Daemon::savePreset(const std::string &name)
 
 std::string Daemon::deletePreset(const std::string &name)
 {
-    // only presets of our own, never JamesDSP's
+    if (builtin(name))
+        return "Built-in presets cannot be deleted.";
     const std::string path = config::presetDir() + "/" + name + ".conf";
     if (name.find('/') != std::string::npos || g_unlink(path.c_str()) != 0)
-        return "Only presets you saved here can be deleted.";
+        return "You have no preset called \"" + name + "\".";
     if (selected == name)
         selected.clear();
     return {};
@@ -300,8 +336,6 @@ void Daemon::sendState(Peer &peer)
     std::string status;
     if (s.status == Engine::Status::Error)
         status = "Error: " + s.message;
-    else if (s.jamesdspRunning)
-        status = "JamesDSP is also running: quit it, or audio is processed twice.";
     else if (s.status == Engine::Status::Connecting)
         status = "Connecting to PipeWire…";
     else {
@@ -311,17 +345,17 @@ void Daemon::sendState(Peer &peer)
     }
 
     JsonArray *presets = json_array_new();
-    auto add = [presets](const std::string &name, bool user, bool own) {
+    auto add = [presets](const std::string &name, bool own) {
         JsonObject *o = json_object_new();
         json_object_set_string_member(o, "name", name.c_str());
-        json_object_set_boolean_member(o, "user", user);
         json_object_set_boolean_member(o, "own", own);
         json_array_add_object_element(presets, o);
     };
     for (const auto &p : kBuiltinPresets)
-        add(p.name, false, false);
+        add(p.name, false);
     for (const std::string &name : config::userPresets())
-        add(name, true, config::presetPath(name).starts_with(config::presetDir() + "/"));
+        if (!builtin(name))
+            add(name, true);
 
     const protocol::Object m = protocol::object();
     const protocol::Object settings = protocol::toJson(params);

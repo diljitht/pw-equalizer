@@ -121,6 +121,16 @@ int main()
     // a clean 1 kHz sine at +5 dB moves at most 0.0233 per sample
     check(step < 0.03, "largest sample step across a preset change", step);
 
+    // A broken sample does not stay in the filter or the limiter
+    std::vector<float> broken(48000, 0.1f);
+    broken[100] = INFINITY;
+    broken[200] = NAN;
+    dsp::Processor hardened;
+    hardened.publish(dsp::design(params, fs));
+    const auto after = run(hardened, broken);
+    check(std::all_of(after.begin(), after.end(), [](float y) { return std::isfinite(y); })
+              && std::fabs(after.back()) > 0.01, "recovers from infinite and NaN input", after.back());
+
     // After reset() nothing of the earlier audio comes back out
     switching.reset();
     const std::vector<float> silence(2000, 0.f);

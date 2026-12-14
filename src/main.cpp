@@ -101,11 +101,14 @@ static int runGui(int argc, char **argv, Client &client, bool tray, bool window)
         return fail("cannot open the display");
 
     // One tray icon and one stand-alone window per session.
-    if (!lock(tray ? "tray.lock" : "window.lock")) {
-        if (!tray) {
-            client.raise();
-            client.wait(500);
-        }
+    if (tray && !lock("tray.lock")) {
+        if (!window)
+            return 0;
+        tray = false;                        // there is one already: just the window
+    }
+    if (!tray && !lock("window.lock")) {
+        client.raise();
+        client.wait(500);
         return 0;
     }
 
@@ -182,6 +185,9 @@ int main(int argc, char **argv)
         } else if (arg == "--target" && hasValue) {
             options.target = argv[++i];
             daemonArgs.insert(daemonArgs.end(), {arg, argv[i]});
+        } else if (cli::takes(arg) == 1 || arg == "--target") {
+            std::fprintf(stderr, "pw-equalizer: %s needs a value (see --help)\n", argv[i]);
+            return 2;
         } else {
             std::fprintf(stderr, "pw-equalizer: bad argument '%s' (see --help)\n", argv[i]);
             return 2;
@@ -189,8 +195,11 @@ int main(int argc, char **argv)
     }
 
     std::setlocale(LC_ALL, "");
-    if (daemon && foreground)
+    if (daemon && foreground) {
+        if (!actions.empty() || quit || tray || window)
+            return fail("--foreground runs the daemon alone"), 2;
         return runDaemon(options);
+    }
 
     const bool gui = (tray || window) && !quit;
     const bool terminal = !gui && !daemon && !quit && actions.empty();

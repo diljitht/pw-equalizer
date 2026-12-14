@@ -11,10 +11,13 @@
 #include <clocale>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <curses.h>
 #include <functional>
 #include <glib-unix.h>
+#include <langinfo.h>
 #include <unistd.h>
+#include <wchar.h>
 
 #undef timeout                               // curses macro
 
@@ -48,12 +51,21 @@ std::string narrow(const Text &text)
     return result;
 }
 
-int length(const Text &text) { return int(text.size()); }
+// The columns a text takes: some characters are two wide
+int length(const Text &text)
+{
+    int columns = 0;
+    for (const char32_t c : text)
+        columns += std::max(0, wcwidth(wchar_t(c)));
+    return columns;
+}
 
-// Cut or padded to exactly `width` characters
+// Cut or padded to exactly `width` columns
 Text fit(Text text, int width)
 {
-    text.resize(width, U' ');
+    while (length(text) > width)
+        text.pop_back();
+    text.append(width - length(text), U' ');
     return text;
 }
 
@@ -152,7 +164,7 @@ int Tui::place(int y, int x, const Text &text, Style style, std::function<void(P
     if (act)
         targets.push_back({y, x, 1, length(text),
                            [act](Press p, int, int) { act(p); }});
-    return x + text.size();
+    return x + length(text);
 }
 
 // Returns the number of lines used.
@@ -427,10 +439,10 @@ void Tui::drawSliders(int top, int height)
 std::vector<Tui::Item> Tui::footer()
 {
     const std::string &status = client.state().status;
-    const bool warning = status.starts_with("Error") || status.starts_with("JamesDSP");
+    const bool warning = status.starts_with("Error");
     Text shown = wide(!message.empty() ? message : warning ? status : std::string());
     if (length(shown) > COLS - 2)
-        shown.resize(COLS - 2);
+        shown = fit(shown, COLS - 2);
     std::vector<Item> items;
     if (!shown.empty())
         items.push_back({shown, {col::orange, col::current, true}, {}});
@@ -457,7 +469,7 @@ void Tui::drawPresetList()
     for (int row = 0; row < rows && first + row < count; row++) {
         const int i = first + row;
         const bool here = i == entry;
-        const Text text = fit(U" " + wide(list[i].name) + (list[i].user ? U"  (yours)" : U""),
+        const Text text = fit(U" " + wide(list[i].name) + (list[i].own ? U"  (yours)" : U""),
                               width - 2);
         place(y + 1 + row, x + 1, text,
               {here ? col::background : col::foreground, here ? col::purple : col::current, here},
@@ -501,7 +513,9 @@ void Tui::drawDialog()
         canvas.put(y + 1, x + 2, U"Save preset", {col::purple, col::current, true});
         canvas.put(y + 2, x + 2, U"Preset name", text);
         const int room = width - 6;
-        const Text tail = length(name) > room - 1 ? name.substr(name.size() - (room - 1)) : name;
+        Text tail = name;
+        while (length(tail) > room - 1)
+            tail.erase(0, 1);
         canvas.put(y + 3, x + 2, fit(U" " + tail + U"▏", room + 2),
                    {col::foreground, col::background});
         int at = place(y + 5, x + 2, U"[Save]", button,
@@ -712,6 +726,9 @@ void Tui::nameKey(int code, bool special)
 int runTui(Client &client)
 {
     std::setlocale(LC_ALL, "");
+    // the screen is drawn in UTF-8, whatever the locale says
+    if (std::strcmp(nl_langinfo(CODESET), "UTF-8") != 0)
+        std::setlocale(LC_CTYPE, "C.UTF-8");
     if (!initscr()) {
         std::fputs("pw-equalizer: cannot use this terminal\n", stderr);
         return 1;
@@ -760,14 +777,31 @@ int runTui(Client &client)
         }
         return true;
     };
-    const guint inputSource = g_unix_fd_add(
-        STDIN_FILENO, G_IO_IN,
-        [](int, GIOCondition, gpointer data) -> gboolean {
-            while ((*static_cast<std::function<bool()> *>(data))()) {
+    std::function<void(GIOCondition)> input = [&](GIOCondition condition) {
+        if (condition & (G_IO_HUP | G_IO_ERR))
+            g_main_loop_quit(loop);          // the terminal is gone
+        else
+            while (handle()) {
             }
+    };
+    const guint inputSource = g_unix_fd_add(
+        STDIN_FILENO, GIOCondition(G_IO_IN | G_IO_HUP | G_IO_ERR),
+        [](int, GIOCondition condition, gpointer data) -> gboolean {
+            (*static_cast<std::function<void(GIOCondition)> *>(data))(condition);
             return G_SOURCE_CONTINUE;
         },
-        &handle);
+        &input);
+    // leave the terminal as it was when told to stop
+    guint signalSources[3];
+    const int signals[] = {SIGINT, SIGTERM, SIGHUP};
+    for (int i = 0; i < 3; i++)
+        signalSources[i] = g_unix_signal_add(
+            signals[i],
+            [](gpointer l) -> gboolean {
+                g_main_loop_quit(static_cast<GMainLoop *>(l));
+                return G_SOURCE_CONTINUE;
+            },
+            loop);
     // A resize does not make stdin readable, so also look now and then.
     const guint timerSource = g_timeout_add(
         100,
@@ -797,6 +831,8 @@ int runTui(Client &client)
     client.onLost = nullptr;
     g_source_remove(inputSource);
     g_source_remove(timerSource);
+    for (const guint source : signalSources)
+        g_source_remove(source);
     g_main_loop_unref(loop);
     std::fputs("\033[?1002l\033[0m", stdout);
     std::fflush(stdout);

@@ -10,8 +10,7 @@ class Client {
 public:
     struct Preset {
         std::string name;
-        bool user = false;                   // a .conf file
-        bool own = false;                    // one we may delete
+        bool own = false;                    // saved by the user, not built in
     };
     struct State {
         dsp::Params params;

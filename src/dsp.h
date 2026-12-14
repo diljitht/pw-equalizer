@@ -17,7 +17,7 @@ constexpr double kLimiterRelease = 60;      // ms
 constexpr int kBands = 15;
 constexpr std::array<double, kBands> kFreqs = {25,   40,   63,   100,  160,  250,   400,  630,
                                                1000, 1600, 2500, 4000, 6300, 10000, 16000};
-constexpr int kTaps = 8192;                  // FIR length, as in JamesDSP
+constexpr int kTaps = 8192;                  // FIR length
 constexpr int kPart = 128;                   // convolution partition size
 constexpr int kParts = kTaps / kPart;
 constexpr int kBins = kPart + 1;
@@ -45,7 +45,7 @@ struct Params {
     bool visualizer = true;                  // shown by the interfaces; not audio
 };
 
-// Interpolated (PCHIP) EQ target curve, exactly as JamesDSP builds it.
+// Interpolated (PCHIP) EQ target curve.
 class Curve {
 public:
     explicit Curve(const std::array<double, kBands> &gains);

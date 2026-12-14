@@ -264,7 +264,11 @@ void Processor::process(const float *const in[2], float *const out[2], size_t fr
         if (pos == 0 && !previous && current)
             adopt();
 
+        // an infinite or undefined sample would stick in the filter and limiter
         float x[2] = {in[0][n], in[1][n]};
+        for (float &v : x)
+            if (!std::isfinite(v))
+                v = 0;
         float y[2] = {x[0], x[1]};
 
         for (int i = 0; i < 2; i++)

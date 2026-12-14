@@ -1,19 +1,34 @@
 # pw-equalizer
 
-A standalone 15-band equalizer for PipeWire, built from the equalizer in
-[JamesDSP](https://github.com/Audio4Linux/JDSP4Linux): same built-in presets,
-same default filter (minimum phase FIR with PCHIP interpolation), same limiter.
+A simple 15-band equalizer for PipeWire, with a window, a terminal interface, a
+tray icon and a command line.
+
+It is an independent project inspired by
+[JamesDSP](https://github.com/Audio4Linux/JDSP4Linux), and does one thing:
+equalize what you hear. If you need more than an equalizer (bass boost,
+convolver, virtual surround, per-application rules and so on), use
+[JamesDSP](https://github.com/Audio4Linux/JDSP4Linux) instead.
+
+## Features
+
+* 15 bands from 25 Hz to 16 kHz, -12 to +12 dB
+* Built-in presets, and your own
+* A minimum phase filter, and a limiter that keeps boosts from clipping
+* A live visualizer behind the equalizer curve
+* Follows your default output, without changing it
 
 ## Install
 
-On Arch Linux:
+On Arch Linux, build the package:
 
     git clone https://github.com/diljitht/pw-equalizer.git
     cd pw-equalizer/packaging
     makepkg -si
 
-Elsewhere, you need GTK 3, json-glib, libappindicator (or the Ayatana fork),
-PipeWire with WirePlumber 0.5 or newer, FFTW, ncurses, CMake and Ninja:
+Elsewhere, download the source of the
+[latest release](https://github.com/diljitht/pw-equalizer/releases/latest). You
+need GTK 3, json-glib, libappindicator (or the Ayatana fork), PipeWire with
+WirePlumber 0.5 or newer, FFTW, ncurses, pkg-config, CMake and Ninja:
 
     cmake -B build -G Ninja
     cmake --build build
@@ -21,8 +36,6 @@ PipeWire with WirePlumber 0.5 or newer, FFTW, ncurses, CMake and Ninja:
     cmake --install build --prefix ~/.local
 
 ## Use
-
-Quit JamesDSP first, otherwise audio is equalized twice.
 
     pw-equalizer             # terminal interface
     pw-equalizer -w          # window (also what the application launcher opens)
@@ -34,7 +47,9 @@ stay in step with each other, and leave it running when closed. To stop the
 equalizer, use `pw-equalizer --quit`.
 
 The equalizer inserts itself in front of whichever output is the default and
-follows it when that changes. Your default device is not touched.
+follows it when that changes. Your default device is not touched. Run only one
+system-wide equalizer at a time, or the audio is equalized twice. If PipeWire is
+restarted, the equalizer reconnects by itself.
 
 To start it with your session, have your compositor run `pw-equalizer -d`, or
 `pw-equalizer -t` if you want the tray icon.
@@ -85,27 +100,22 @@ Most terminals let you hold Shift to select text while a program uses the mouse.
 
 ## Settings and presets
 
-* On first run the equalizer settings are copied from
-  `~/.config/jamesdsp/audio.conf`. JamesDSP's files are never written.
-* Current settings: `~/.config/pw-equalizer/equalizer.conf`.
-* Your presets: `~/.config/pw-equalizer/presets/*.conf`, in JamesDSP's format.
-  Presets in `~/.config/jamesdsp/presets` are listed too. Only their equalizer
-  settings are read.
+* Current settings: `~/.config/pw-equalizer/equalizer.conf`
+* Your presets: `~/.config/pw-equalizer/presets/*.conf`
 
-## Differences from JamesDSP
+A preset holds the 15 band gains. Loading one does not switch the equalizer on
+or off.
 
-* Equalizer only, with a limiter that always runs to prevent clipping. There
-  are no post gain or limiter settings.
-* No IIR filter modes or Akima interpolation. JamesDSP's settings for them are
-  ignored.
-* No per-device preset rules, and no per-application exclusion list.
-* Because it is a PipeWire "smart filter", programs that record the default
-  output's monitor hear the audio before equalization.
+## Good to know
+
+* Programs that record the default output's monitor hear the audio before
+  equalization.
 
 ## License
 
-GPL-3.0-or-later (see `LICENSE`). The DSP and preset values are ported from
-libjamesdsp by James Fung and JDSP4Linux by ThePBone.
+GPL-3.0-or-later (see `LICENSE`). The equalizer's signal processing is ported
+from libjamesdsp by James Fung, and the built-in presets come from JDSP4Linux by
+ThePBone. This project is not affiliated with or endorsed by either.
 
 The icon includes the [PipeWire logo](https://commons.wikimedia.org/wiki/File:PipeWire_logo.svg)
 by Jakub Steiner (CC0). This project is not part of or endorsed by PipeWire.

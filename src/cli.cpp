@@ -97,13 +97,10 @@ static bool readGains(const std::string &path, std::array<double, dsp::kBands> &
     g_free(contents);
     if (text.find("tone_eq=") == std::string::npos)
         return toGains(text, gains, error);
-    dsp::Params params;
-    params.gains.fill(NAN);
-    if (!config::load(path, params) || std::isnan(params.gains[0])) {
+    if (!config::loadGains(path, gains)) {
         error = "no equalizer settings in " + path;
         return false;
     }
-    gains = params.gains;
     return true;
 }
 

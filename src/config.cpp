@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -14,7 +15,6 @@ namespace config {
 
 std::string dir() { return std::string(g_get_user_config_dir()) + "/pw-equalizer"; }
 std::string presetDir() { return dir() + "/presets"; }
-std::string jamesdspDir() { return std::string(g_get_user_config_dir()) + "/jamesdsp"; }
 
 static std::string trim(const std::string &s)
 {
@@ -74,9 +74,11 @@ bool load(const std::string &path, dsp::Params &p)
             std::array<double, dsp::kBands> gains{};
             bool all = true;
             for (int i = 0; i < dsp::kBands && all; i++)
-                all = parse(fields[dsp::kBands + i], gains[i]);
+                all = parse(fields[dsp::kBands + i], gains[i]) && std::isfinite(gains[i]);
             if (!all)
                 continue;
+            for (double &g : gains)          // the range of the sliders
+                g = std::clamp(g, -12.0, 12.0);
             p.gains = gains;
         } else {
             continue;
@@ -84,6 +86,16 @@ bool load(const std::string &path, dsp::Params &p)
         found = true;
     }
     return found;
+}
+
+bool loadGains(const std::string &path, std::array<double, dsp::kBands> &gains)
+{
+    dsp::Params params;
+    params.gains.fill(NAN);
+    if (!load(path, params) || std::isnan(params.gains[0]))
+        return false;
+    gains = params.gains;
+    return true;
 }
 
 bool save(const std::string &path, const dsp::Params &p)
@@ -100,48 +112,32 @@ bool save(const std::string &path, const dsp::Params &p)
     eq.pop_back();
 
     const std::string text = "master_enable=" + flag(p.master)
-                             + "\nmaster_limrelease=" + format(dsp::kLimiterRelease)
-                             + "\nmaster_limthreshold=" + format(dsp::kLimiterThreshold)
-                             + "\nmaster_postgain=0"
                              + "\nvisualizer=" + flag(p.visualizer)
-                             + "\ntone_enable=true"
-                             + "\ntone_eq=" + eq
-                             + "\ntone_filtertype=0\ntone_interpolation=0\n";
+                             + "\ntone_eq=" + eq + "\n";
     // replaces the file in one step
     return g_file_set_contents(path.c_str(), text.data(), gssize(text.size()), nullptr);
-}
-
-static std::vector<std::string> presetDirs()
-{
-    return {presetDir(), jamesdspDir() + "/presets"};
 }
 
 std::vector<std::string> userPresets()
 {
     std::vector<std::string> names;
-    for (const std::string &d : presetDirs()) {
-        std::vector<std::string> here;
-        std::error_code error;
-        for (const auto &entry : fs::directory_iterator(d, error))
-            if (entry.path().extension() == ".conf" && entry.is_regular_file(error))
-                here.push_back(entry.path().stem());
-        std::sort(here.begin(), here.end());
-        for (const std::string &name : here)
-            if (std::find(names.begin(), names.end(), name) == names.end())
-                names.push_back(name);
+    std::error_code error;
+    for (const auto &entry : fs::directory_iterator(presetDir(), error)) {
+        const std::string name = entry.path().stem();
+        // names go out as JSON and onto the screen, so they must be UTF-8
+        if (entry.path().extension() == ".conf" && entry.is_regular_file(error)
+            && g_utf8_validate(name.c_str(), -1, nullptr))
+            names.push_back(name);
     }
+    std::sort(names.begin(), names.end());
     return names;
 }
 
 std::string presetPath(const std::string &name)
 {
-    for (const std::string &d : presetDirs()) {
-        const std::string path = d + "/" + name + ".conf";
-        std::error_code error;
-        if (fs::is_regular_file(path, error))
-            return path;
-    }
-    return {};
+    const std::string path = presetDir() + "/" + name + ".conf";
+    std::error_code error;
+    return fs::is_regular_file(path, error) ? path : std::string();
 }
 
 } // namespace config

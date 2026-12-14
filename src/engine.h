@@ -22,7 +22,6 @@ public:
         Status status;
         std::string message;
         double sampleRate;
-        bool jamesdspRunning;
     };
 
     // onChange is called from the PipeWire thread.

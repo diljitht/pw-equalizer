@@ -140,8 +140,12 @@ void Client::raise() { request("raise"); }
 void Client::quitDaemon()
 {
     request("quit");
-    if (lines)
-        lines->flush(1000);
+    if (!lines)
+        return;
+    lines->flush(1000);
+    // until it hangs up, so that a new one can be started straight away
+    for (int i = 0; i < 40 && lines->receive(50); i++) {
+    }
 }
 
 void Client::read(const std::string &line)
@@ -170,7 +174,6 @@ void Client::read(const std::string &line)
         for (guint i = 0; presets && i < json_array_get_length(presets); i++) {
             JsonObject *o = json_array_get_object_element(presets, i);
             current.presets.push_back({json_object_get_string_member(o, "name"),
-                                       bool(json_object_get_boolean_member(o, "user")),
                                        bool(json_object_get_boolean_member(o, "own"))});
         }
         // Skip settings older than changes we have made since.

@@ -48,6 +48,11 @@ Tray::Tray(Client &client) : client(client)
                                   APP_INDICATOR_CATEGORY_APPLICATION_STATUS);
     app_indicator_set_title(indicator, "PipeWire Equalizer");
 
+    int width = 16, height = 16;
+    gtk_icon_size_lookup(GTK_ICON_SIZE_MENU, &width, &height);
+    blank = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, width, height);
+    gdk_pixbuf_fill(blank, 0);               // transparent
+
     menu = gtk_menu_new();
     // says, and shows, whether the equalizer is on; a click switches it
     enabled = item("object-select-symbolic", "Enabled", [](Tray &t) { t.client.toggle(); });
@@ -65,6 +70,7 @@ Tray::~Tray()
 {
     window.reset();
     g_object_unref(indicator);
+    g_object_unref(blank);
 }
 
 void Tray::refresh()
@@ -80,12 +86,19 @@ void Tray::refresh()
     std::vector<std::string> names;
     for (const Client::Preset &preset : state.presets)
         names.push_back(preset.name);
-    if (names != listed) {
+    // Rebuilt rather than edited: a panel keeps the old icon of an entry that
+    // changes from a named one to the blank.
+    if (names != listed || state.preset != ticked) {
         listed = names;
+        ticked = state.preset;
         GtkWidget *list = gtk_menu_new();
         for (const std::string &name : names) {
-            // panels draw icons more reliably than check marks, so the tick is one
+            // Panels draw icons more reliably than check marks, and indent only
+            // entries that have one: the rest get a blank to line the names up.
             GtkWidget *entry = entryWithIcon("object-select-symbolic", name.c_str());
+            if (name != ticked)
+                gtk_image_set_from_pixbuf(
+                    GTK_IMAGE(gtk_image_menu_item_get_image(GTK_IMAGE_MENU_ITEM(entry))), blank);
             gtk_menu_shell_append(GTK_MENU_SHELL(list), entry);
             g_signal_connect(entry, "activate",
                              G_CALLBACK(+[](GtkMenuItem *source, gpointer self) {
@@ -97,18 +110,6 @@ void Tray::refresh()
         }
         gtk_widget_show_all(list);
         gtk_menu_item_set_submenu(GTK_MENU_ITEM(presets), list);
-    }
-    GtkWidget *list = gtk_menu_item_get_submenu(GTK_MENU_ITEM(presets));
-    if (list) {
-        GList *entries = gtk_container_get_children(GTK_CONTAINER(list));
-        for (GList *e = entries; e; e = e->next) {
-            auto *image = GTK_IMAGE(gtk_image_menu_item_get_image(GTK_IMAGE_MENU_ITEM(e->data)));
-            if (state.preset == gtk_menu_item_get_label(GTK_MENU_ITEM(e->data)))
-                gtk_image_set_from_icon_name(image, "object-select-symbolic", GTK_ICON_SIZE_MENU);
-            else
-                gtk_image_clear(image);
-        }
-        g_list_free(entries);
     }
     updating = false;
     if (window)

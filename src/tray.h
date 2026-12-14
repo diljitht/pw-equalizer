@@ -28,6 +28,8 @@ private:
     GtkWidget *menu = nullptr, *enabled = nullptr, *presets = nullptr;
 
     bool updating = false;
-    std::vector<std::string> listed;
+    std::vector<std::string> listed;         // presets in the menu
+    std::string ticked;                      // the one marked as current
+    GdkPixbuf *blank = nullptr;              // holds the place of a tick
     std::unique_ptr<Window> window;          // made when first asked for
 };

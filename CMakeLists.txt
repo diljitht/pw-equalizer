@@ -17,7 +17,7 @@ pkg_check_modules(GLIB REQUIRED IMPORTED_TARGET glib-2.0 gio-unix-2.0 json-glib-
 if(PWEQ_GUI)
     pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
     # Either flavour of the tray icon library
-    pkg_check_modules(AYATANA IMPORTED_TARGET ayatana-appindicator3-0.1)
+    pkg_check_modules(AYATANA QUIET IMPORTED_TARGET ayatana-appindicator3-0.1)
     if(AYATANA_FOUND)
         set(INDICATOR PkgConfig::AYATANA)
     else()

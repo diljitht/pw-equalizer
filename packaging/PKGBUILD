@@ -12,7 +12,7 @@ depends=('cairo' 'fftw' 'gcc-libs' 'glib2>=2.74' 'glibc' 'gtk3' 'json-glib' 'lib
 optdepends=('bash-completion: completion of options and presets in bash')
 makedepends=('cmake>=3.20' 'git' 'ninja')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
-sha256sums=('ad7a70fcad4982a27b585bec369c922b5ded7e5cf77df3ec2ef8ab122da926a2')
+sha256sums=('241bda1fe61c0ac0bd5e892c7cea1cceab6691cd622a81d4aa02b43b8a034787')
 
 build() {
     cmake -S "$pkgname" -B build -G Ninja \

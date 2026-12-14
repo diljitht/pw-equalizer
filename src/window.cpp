@@ -622,8 +622,7 @@ void Window::deletePreset()
 void Window::showShortcuts()
 {
     GtkWidget *dialog = gtk_dialog_new_with_buttons("Shortcuts", GTK_WINDOW(widget),
-                                                    GTK_DIALOG_MODAL, "Close",
-                                                    GTK_RESPONSE_CLOSE, nullptr);
+                                                    GTK_DIALOG_MODAL, nullptr, nullptr);
     GtkWidget *content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     gtk_container_set_border_width(GTK_CONTAINER(content), 14);
     GtkWidget *grid = gtk_grid_new();
@@ -638,6 +637,15 @@ void Window::showShortcuts()
         gtk_grid_attach(GTK_GRID(grid), action, 1, row++, 1, 1);
     }
     gtk_container_add(GTK_CONTAINER(content), grid);
+    // not one of the dialog's own buttons, which sit to the right
+    GtkWidget *close = gtk_button_new_with_label("Close");
+    gtk_widget_set_halign(close, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_top(close, 14);
+    gtk_container_add(GTK_CONTAINER(content), close);
+    g_signal_connect(close, "clicked", G_CALLBACK(+[](GtkButton *, gpointer d) {
+                         gtk_dialog_response(GTK_DIALOG(d), GTK_RESPONSE_CLOSE);
+                     }),
+                     dialog);
     g_signal_connect(dialog, "key-press-event",
                      G_CALLBACK(+[](GtkWidget *d, GdkEventKey *e, gpointer) -> gboolean {
                          if (e->keyval != GDK_KEY_q && e->keyval != GDK_KEY_question)
@@ -647,6 +655,7 @@ void Window::showShortcuts()
                      }),
                      nullptr);
     gtk_widget_show_all(content);
+    gtk_widget_grab_focus(close);            // so that Enter closes it
     gtk_dialog_run(GTK_DIALOG(dialog));
     gtk_widget_destroy(dialog);
 }

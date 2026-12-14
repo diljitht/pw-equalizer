@@ -504,7 +504,8 @@ void Tui::drawHelp()
         canvas.put(y + 2 + i, x + 3, wide(kShortcuts[i].keys), {col::yellow, col::current});
         canvas.put(y + 2 + i, x + 21, wide(kShortcuts[i].action), {col::foreground, col::current});
     }
-    place(y + rows + 2, x + 2, U"[Close]", {col::cyan, col::current, true},
+    const Text close = U"[Close]";
+    place(y + rows + 2, x + (width - length(close)) / 2, close, {col::cyan, col::current, true},
           [this](Press p) { if (p == Press::Left) mode = Mode::Main; });
 }
 

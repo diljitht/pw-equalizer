@@ -11,7 +11,7 @@ depends=('cairo' 'fftw' 'gcc-libs' 'glib2>=2.74' 'glibc' 'gtk3' 'json-glib' 'lib
          'libpipewire' 'ncurses' 'pango' 'pipewire' 'wireplumber>=0.5')
 makedepends=('cmake>=3.20' 'git' 'ninja')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
-sha256sums=('8389fda5e7934aee7e0554b574650685355c2bb121cfa320685b55f9a3d68de4')
+sha256sums=('56cd83709f19a72fb97f18902fd48a944e55db5c1591c0d0d13d1c6c298cb234')
 
 build() {
     cmake -S "$pkgname" -B build -G Ninja \

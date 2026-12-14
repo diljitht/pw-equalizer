@@ -53,7 +53,7 @@ Tray::Tray(Client &client) : client(client)
     enabled = item("object-select-symbolic", "Enabled", [](Tray &t) { t.client.toggle(); });
     presets = item("view-list-symbolic", "Preset", [](Tray &) {});
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
-    item("pw-equalizer", "Show window", [](Tray &t) { t.showWindow(); });
+    item("focus-windows-symbolic", "Show window", [](Tray &t) { t.showWindow(); });
     item("window-close-symbolic", "Close tray icon", [](Tray &) { gtk_main_quit(); });
     refresh();
     gtk_widget_show_all(menu);
@@ -84,8 +84,8 @@ void Tray::refresh()
         listed = names;
         GtkWidget *list = gtk_menu_new();
         for (const std::string &name : names) {
-            GtkWidget *entry = gtk_check_menu_item_new_with_label(name.c_str());
-            gtk_check_menu_item_set_draw_as_radio(GTK_CHECK_MENU_ITEM(entry), TRUE);
+            // panels draw icons more reliably than check marks, so the tick is one
+            GtkWidget *entry = entryWithIcon("object-select-symbolic", name.c_str());
             gtk_menu_shell_append(GTK_MENU_SHELL(list), entry);
             g_signal_connect(entry, "activate",
                              G_CALLBACK(+[](GtkMenuItem *source, gpointer self) {
@@ -101,10 +101,13 @@ void Tray::refresh()
     GtkWidget *list = gtk_menu_item_get_submenu(GTK_MENU_ITEM(presets));
     if (list) {
         GList *entries = gtk_container_get_children(GTK_CONTAINER(list));
-        for (GList *e = entries; e; e = e->next)
-            gtk_check_menu_item_set_active(
-                GTK_CHECK_MENU_ITEM(e->data),
-                state.preset == gtk_menu_item_get_label(GTK_MENU_ITEM(e->data)));
+        for (GList *e = entries; e; e = e->next) {
+            auto *image = GTK_IMAGE(gtk_image_menu_item_get_image(GTK_IMAGE_MENU_ITEM(e->data)));
+            if (state.preset == gtk_menu_item_get_label(GTK_MENU_ITEM(e->data)))
+                gtk_image_set_from_icon_name(image, "object-select-symbolic", GTK_ICON_SIZE_MENU);
+            else
+                gtk_image_clear(image);
+        }
         g_list_free(entries);
     }
     updating = false;

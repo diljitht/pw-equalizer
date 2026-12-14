@@ -157,5 +157,4 @@ GPL-3.0-or-later (see `LICENSE`). The equalizer's signal processing is ported
 from libjamesdsp by James Fung, and the built-in presets come from JDSP4Linux by
 ThePBone. This project is not affiliated with or endorsed by either.
 
-The icon includes the [PipeWire logo](https://commons.wikimedia.org/wiki/File:PipeWire_logo.svg)
-by Jakub Steiner (CC0). This project is not part of or endorsed by PipeWire.
+This project is not part of or endorsed by PipeWire.

@@ -440,23 +440,23 @@ void Window::drawCurve(cairo_t *cr)
     }
     g_object_unref(text);
 
-    // bars mirrored above and below 0 dB, green, then yellow and red at the tips
+    // bars mirrored above and below 0 dB, green blending to yellow and red at the tips
     const double step = (right - left) / dsp::kBars, half = (bottom - top) / 2;
-    const std::pair<float, float> zones[] = {
-        {0, col::kYellowAbove}, {col::kYellowAbove, col::kRedAbove}, {col::kRedAbove, 1}};
-    for (const auto &[from, to] : zones) {
-        for (int i = 0; p.visualizer && i < dsp::kBars; i++) {
-            const float level = std::min(client.spectrum()[i], to);
-            if (level <= from)
-                continue;
-            const double x = left + i * step + 1, w = std::max(1.0, step - 2);
-            const double h = (level - from) * half;
-            cairo_rectangle(cr, x, yOf(0) - from * half - h, w, h);
-            cairo_rectangle(cr, x, yOf(0) + from * half, w, h);
-        }
-        colour(cr, col::levelColour(to));
-        cairo_fill(cr);
+    cairo_pattern_t *gradient = cairo_pattern_create_linear(0, yOf(0) - half, 0, yOf(0) + half);
+    for (const col::LevelStop &stop : col::kLevelStops) {
+        for (const double offset : {0.5 - stop.level / 2, 0.5 + stop.level / 2})
+            cairo_pattern_add_color_stop_rgb(gradient, offset, ((stop.colour >> 16) & 0xff) / 255.0,
+                                             ((stop.colour >> 8) & 0xff) / 255.0,
+                                             (stop.colour & 0xff) / 255.0);
     }
+    for (int i = 0; p.visualizer && i < dsp::kBars; i++) {
+        const double h = std::min(client.spectrum()[i], 1.0f) * half;
+        if (h > 0)
+            cairo_rectangle(cr, left + i * step + 1, yOf(0) - h, std::max(1.0, step - 2), 2 * h);
+    }
+    cairo_set_source(cr, gradient);
+    cairo_fill(cr);
+    cairo_pattern_destroy(gradient);
 
     const dsp::Curve target(p.gains);
     for (int x = 0; x <= int(right - left); x++) {

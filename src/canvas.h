@@ -11,11 +11,35 @@ constexpr unsigned background = 0x282a36, current = 0x44475a, foreground = 0xf8f
                    comment = 0x6272a4, cyan = 0x8be9fd, green = 0x50fa7b, orange = 0xffb86c,
                    pink = 0xff79c6, purple = 0xbd93f9, red = 0xff5555, yellow = 0xf1fa8c;
 
-// The visualizer: green, turning yellow and then red towards the tip of a bar
-constexpr float kYellowAbove = 0.4f, kRedAbove = 0.65f;  // of a bar's full length
+// The visualizer: green, blending into yellow and then red towards the tip of a bar
+struct LevelStop {
+    float level;                             // of a bar's full length
+    unsigned colour;
+};
+constexpr LevelStop kLevelStops[] = {{0.15f, green}, {0.45f, yellow}, {0.75f, red}};
+
+constexpr unsigned mix(unsigned from, unsigned to, float t)
+{
+    unsigned rgb = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        const float a = float((from >> shift) & 0xff), b = float((to >> shift) & 0xff);
+        rgb |= unsigned(a + (b - a) * t + 0.5f) << shift;
+    }
+    return rgb;
+}
+
 constexpr unsigned levelColour(float level)
 {
-    return level > kRedAbove ? red : level > kYellowAbove ? yellow : green;
+    LevelStop below = kLevelStops[0];
+    for (const LevelStop &stop : kLevelStops) {
+        if (level <= stop.level)
+            return stop.level > below.level
+                       ? mix(below.colour, stop.colour,
+                             (level - below.level) / (stop.level - below.level))
+                       : stop.colour;
+        below = stop;
+    }
+    return below.colour;
 }
 }
 

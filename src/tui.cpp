@@ -325,7 +325,7 @@ void Tui::drawCurve(int top, int height)
 
     // The live spectrum behind the curve: a bar in every other column, mirrored
     // above and below 0 dB. A cell takes the colour of the level it reaches, so
-    // a loud bar is green in the middle and yellow, then red, at its tips.
+    // a loud bar is green in the middle, blending into yellow and red at its tips.
     // `behind` holds the colour of the cells a bar fills at least half of.
     const dsp::Levels &levels = client.spectrum();
     const int middle = height / 2;           // the height is odd

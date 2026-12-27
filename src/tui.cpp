@@ -324,8 +324,8 @@ void Tui::drawCurve(int top, int height)
     }
 
     // The live spectrum behind the curve: a bar in every other column, mirrored
-    // above and below 0 dB. A cell takes the colour of the level it reaches, so
-    // a loud bar is green in the middle, blending into yellow and red at its tips.
+    // above and below 0 dB. Colour goes by height, so bars blend alike from green
+    // through yellow to red, in two shades to a full cell.
     // `behind` holds the colour of the cells a bar fills at least half of.
     const dsp::Levels &levels = client.spectrum();
     const int middle = height / 2;           // the height is odd
@@ -348,15 +348,19 @@ void Tui::drawCurve(int top, int height)
             const int part = std::min(8, half - 4 - (d - 1) * 8);
             if (part <= 0)
                 break;
-            const unsigned colour = colourAt(4 + (d - 1) * 8 + part);
+            const int start = 4 + (d - 1) * 8; // eighths from 0 dB to this cell
+            const unsigned colour = colourAt(start + part / 2);
             // upwards: a lower block; downwards: the same shape cut out of a
             // cell in the bar's colour, as there are no upper eighth blocks
-            canvas.put(top + middle - d, left + c, Text(1, char32_t(0x2580 + part)), {colour});
-            if (part == 8)
-                canvas.put(top + middle + d, left + c, U"█", {colour});
-            else
+            if (part == 8) {                 // a half block: the far half is the background
+                const unsigned near = colourAt(start + 2), far = colourAt(start + 6);
+                canvas.put(top + middle - d, left + c, U"▄", {near, far});
+                canvas.put(top + middle + d, left + c, U"▀", {near, far});
+            } else {
+                canvas.put(top + middle - d, left + c, Text(1, char32_t(0x2580 + part)), {colour});
                 canvas.put(top + middle + d, left + c, Text(1, char32_t(0x2588 - part)),
                            {col::background, colour});
+            }
             if (part >= 4)                   // the curve must not erase the tip
                 behind[size_t(middle - d) * width + c] = behind[size_t(middle + d) * width + c] = colour;
         }

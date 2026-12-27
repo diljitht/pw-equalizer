@@ -2,10 +2,10 @@
 
 pkgname=pw-equalizer
 pkgver=1.0.0
-pkgrel=3
+pkgrel=4
 # v$pkgver, with later fixes counted by pkgrel. A commit, not a tag: makepkg would
 # go on building an old copy of the source if a tag were moved.
-_commit=116aaf3c2cdad35976c19a32bfc3c27801c295f0
+_commit=5e1ca44fd45f0f732863ce0da6d4d1ffa90fff6d
 pkgdesc="A simple 15-band equalizer for PipeWire, with window, terminal and tray interfaces"
 arch=('x86_64' 'aarch64')
 url="https://github.com/diljitht/pw-equalizer"
@@ -15,7 +15,7 @@ depends=('cairo' 'fftw' 'gcc-libs' 'glib2>=2.74' 'glibc' 'gtk3' 'json-glib' 'lib
 optdepends=('bash-completion: completion of options and presets in bash')
 makedepends=('cmake>=3.20' 'git' 'ninja')
 source=("$pkgname::git+$url.git#commit=$_commit")
-sha256sums=('703cb790fe74f921b93b0afad9627e4e34650e23dd4b8acd46bbef53e967bd2e')
+sha256sums=('b2603d866e971257de785b0de7c3965b676d677ac63bc7d776bd0d0c4d6e636b')
 
 build() {
     cmake -S "$pkgname" -B build -G Ninja \

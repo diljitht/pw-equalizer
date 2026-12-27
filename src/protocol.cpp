@@ -83,7 +83,8 @@ void apply(JsonObject *j, dsp::Params &p)
         JsonArray *gains = json_object_get_array_member(j, "gains");
         if (gains && json_array_get_length(gains) == dsp::kBands)
             for (int i = 0; i < dsp::kBands; i++)
-                p.gains[i] = json_array_get_double_element(gains, i);
+                p.gains[i] = std::clamp(json_array_get_double_element(gains, i),
+                                        -12.0, 12.0); // the range of the sliders
     }
 }
 
